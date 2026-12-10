@@ -41,4 +41,23 @@
     <Copy SourceFiles="$(OutDir)x64/SQLite.Interop.dll" DestinationFolder="$(PublishDir)x64" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="SQLite interop copied to the publish folder: $(PublishDir)x86 and $(PublishDir)x64" />
   </Target>
+
+  <!--
+    One-file build (build-onefile.cmd): the program and everything it needs in a single exe that can be
+    sent on its own. BundleSource points at a finished publish folder; this pass embeds those files as
+    resources under the names Bundle.cs looks them up by, and the app serves them at startup.
+    Off unless -p:Bundle=true, so the normal build and build-windows.cmd are unchanged.
+  -->
+  <ItemGroup Condition="'$(Bundle)' == 'true' and '$(TargetFramework)' == 'net48'">
+    <EmbeddedResource Include="$(BundleSource)\*.dll" LogicalName="bundle.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(BundleSource)\x86\SQLite.Interop.dll" LogicalName="bundle.native.x86.SQLite.Interop.dll" />
+    <EmbeddedResource Include="$(BundleSource)\x64\SQLite.Interop.dll" LogicalName="bundle.native.x64.SQLite.Interop.dll" />
+  </ItemGroup>
+
+  <Target Name="CheckBundleSource" BeforeTargets="PrepareForBuild" Condition="'$(Bundle)' == 'true' and '$(TargetFramework)' == 'net48'">
+    <Error Condition="!Exists('$(BundleSource)\IMenuInventory.exe')"
+           Text="Bundle: '$(BundleSource)' is not a finished publish folder. Run build-onefile.cmd, which publishes first and then packs." />
+    <Error Condition="!Exists('$(BundleSource)\x86\SQLite.Interop.dll')" Text="Bundle: the publish folder has no x86\SQLite.Interop.dll." />
+    <Error Condition="!Exists('$(BundleSource)\x64\SQLite.Interop.dll')" Text="Bundle: the publish folder has no x64\SQLite.Interop.dll." />
+  </Target>
 </Project>
