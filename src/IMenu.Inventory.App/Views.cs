@@ -34,6 +34,9 @@ namespace IMenu.Inventory.App
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (int i = 0; i < cells.Length; i++)
             {
+                // same rule for buttons, chips and inputs: start edge (visual right in RTL) like the header
+                var fe = cells[i] as FrameworkElement;
+                if (fe != null && fe.HorizontalAlignment == HorizontalAlignment.Right) fe.HorizontalAlignment = HorizontalAlignment.Left;
                 var host = new Border
                 {
                     BorderBrush = Ui.BrLine,
@@ -50,7 +53,9 @@ namespace IMenu.Inventory.App
         public static TextBlock Cell(string text, Brush brush = null, bool num = false, bool bold = false)
         {
             var t = num ? Ui.Num(text, 13, brush, bold) : Ui.T(text, 13, brush, bold);
-            t.HorizontalAlignment = HorizontalAlignment.Right;
+            // Stretch: the cell starts at the same edge as its header. HorizontalAlignment.Right in an
+            // RTL window is the visual LEFT, which pushed every value away from its label.
+            t.HorizontalAlignment = HorizontalAlignment.Stretch;
             return t;
         }
 
