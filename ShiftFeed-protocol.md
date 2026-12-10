@@ -9,7 +9,7 @@ Cache the IP, re-discover when a send fails. Several answers: send to all of the
 
 ## Send
 `POST http://<ip>:41235/api/inventory/shift`
-Headers: `Content-Type: application/json; charset=utf-8`, `Content-Length` set. If the user set a pair code in the inventory app, add `X-Pair-Key: <code>` (wrong or missing: 401 `{"ok":false,"error":"pair_key"}`).
+Headers: `Content-Type: application/json; charset=utf-8`, `Content-Length` set, and **`X-Shift-Key: <key>`** (required). The inventory app generates the key on first run and shows it in Settings (format `ABCD-EFGH`); the user types it once in the cashier. Missing or wrong key: 401 `{"ok":false,"error":"shift_key"}`, nothing is stored. Do not retry a 401 in a loop; surface it as "shift key rejected" in the cashier. This key is separate from the phone's optional pair code.
 Send when a shift closes (automatic). Keep a queue in the cashier DB: if there is no answer, retry later (survive restarts). Mark a shift sent only after a 200 with `"ok":true`.
 
 ## Body (UTF-8 JSON)

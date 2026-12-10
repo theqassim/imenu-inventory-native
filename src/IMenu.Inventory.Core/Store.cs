@@ -155,6 +155,8 @@ namespace IMenu.Inventory.Core
         public string BtComPort { get; set; } = "";
         public DateTime? LastPhoneReceiveAt { get; set; }
         public bool ShortcutCreated { get; set; }
+        /// <summary>Key the cashier must send with every shift post. Generated on first run.</summary>
+        public string ShiftKey { get; set; } = "";
     }
 
     public class InventoryState

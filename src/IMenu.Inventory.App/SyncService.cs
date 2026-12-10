@@ -24,6 +24,7 @@ namespace IMenu.Inventory.App
             {
                 DisplayName = string.IsNullOrWhiteSpace(s.Settings.SyncDisplayName) ? "LAB-PC" : s.Settings.SyncDisplayName,
                 PairKey = s.Settings.SyncPairKey ?? "",
+                ShiftKey = EnsureShiftKey(s),
                 BtComPort = s.Settings.BtComPort ?? "",
                 Log = m => Debug.WriteLine("[sync] " + m)
             };
@@ -37,6 +38,22 @@ namespace IMenu.Inventory.App
         {
             try { if (Server != null) Server.Stop(); } catch { }
             Server = null;
+        }
+
+        public static string EnsureShiftKey(IMenu.Inventory.Core.InventoryState s)
+        {
+            if (string.IsNullOrEmpty(s.Settings.ShiftKey)) { s.Settings.ShiftKey = NewKey(); AppState.Save(); }
+            return s.Settings.ShiftKey;
+        }
+
+        public static string NewKey()
+        {
+            var bytes = new byte[8];
+            using (var rng = new System.Security.Cryptography.RNGCryptoServiceProvider()) rng.GetBytes(bytes);
+            const string alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+            var sb = new System.Text.StringBuilder();
+            foreach (var b in bytes) sb.Append(alphabet[b % alphabet.Length]);
+            return sb.ToString().Insert(4, "-");
         }
 
         private static SyncReply HandleShift(ShiftDay shift, string source)

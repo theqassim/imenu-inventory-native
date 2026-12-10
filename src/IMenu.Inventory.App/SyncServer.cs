@@ -30,6 +30,7 @@ namespace IMenu.Inventory.App
 
         public string DisplayName { get; set; } = "LAB-PC";
         public string PairKey { get; set; } = "";
+        public string ShiftKey { get; set; } = "";
         public string BtComPort { get; set; } = "";
         public bool IsRunning => _running;
         public string LastError { get; private set; } = "";
@@ -187,12 +188,9 @@ namespace IMenu.Inventory.App
 
                     if (method == "POST" && path.StartsWith("/api/inventory/shift"))
                     {
-                        if (!string.IsNullOrEmpty(PairKey))
-                        {
-                            string k2;
-                            headers.TryGetValue("X-Pair-Key", out k2);
-                            if (k2 != PairKey) { Write(ns, 401, "{\"ok\":false,\"error\":\"pair_key\"}"); return; }
-                        }
+                        string k2;
+                        headers.TryGetValue("X-Shift-Key", out k2);
+                        if (string.IsNullOrEmpty(ShiftKey) || k2 != ShiftKey) { Write(ns, 401, "{\"ok\":false,\"error\":\"shift_key\"}"); return; }
                         int len2 = 0; string cl2;
                         if (headers.TryGetValue("Content-Length", out cl2)) int.TryParse(cl2, out len2);
                         var body2 = ReadBody(ns, len2);

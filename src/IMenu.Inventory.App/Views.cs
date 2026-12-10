@@ -912,6 +912,22 @@ namespace IMenu.Inventory.App
             var com = new TextBox { Text = s.Settings.BtComPort ?? "", Background = Ui.BrBg2, Foreground = Ui.BrTxt, BorderBrush = Ui.BrLine, Padding = new Thickness(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight };
             sync.Children.Add(com);
 
+            sync.Children.Add(Ui.T("مفتاح ورديات الكاشير (لازم يتحط في الكاشير، من غيره الورديات بتترفض)", 11, Ui.BrMute));
+            var keyRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var keyBox = new TextBox { Text = SyncService.EnsureShiftKey(s), IsReadOnly = true, Width = 190, Background = Ui.BrBg2, Foreground = Ui.BrAcc, BorderBrush = Ui.BrLine, Padding = new Thickness(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight, FontFamily = Ui.NumFont, FontWeight = FontWeights.Bold };
+            keyRow.Children.Add(keyBox);
+            var regen = Icons.With("gear", "مفتاح جديد", false, (a, b) =>
+            {
+                s.Settings.ShiftKey = SyncService.NewKey();
+                AppState.Save();
+                SyncService.Start();
+                AppState.Flash = "اتغير المفتاح — حطه في الكاشير من جديد";
+                _win.Refresh();
+            }, true);
+            regen.Margin = new Thickness(8, 0, 0, 0);
+            keyRow.Children.Add(regen);
+            sync.Children.Add(keyRow);
+
             var srow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             srow.Children.Add(Icons.With("save", "حفظ وإعادة التشغيل", true, (a, b) =>
             {
