@@ -21,6 +21,8 @@ namespace IMenu.Inventory.App
         private string _route = "dashboard";
         private readonly TextBlock _flash = Ui.T("", 12, Ui.BrAcc);
         private readonly Border _flashBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        private readonly TextBlock _err = Ui.T("", 12, Ui.BrBad);
+        private readonly Border _errBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 6, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 720 };
         private readonly TextBlock _chip = Ui.T("", 11, Ui.BrDim);
         private readonly Button _maxBtn;
         private readonly ScrollViewer _scroll;
@@ -220,6 +222,20 @@ namespace IMenu.Inventory.App
             titles.Children.Add(_sub);
             _flashBox.Background = Ui.BrPanel2; _flashBox.BorderBrush = Ui.BrAcc2; _flashBox.BorderThickness = new Thickness(1); _flashBox.Child = _flash;
             titles.Children.Add(_flashBox);
+            {
+                _err.TextWrapping = TextWrapping.Wrap;
+                var eg = new StackPanel { Orientation = Orientation.Horizontal };
+                eg.Children.Add(_err);
+                var x = new Button
+                {
+                    Content = Icons.Icon("close", 11, Ui.BrBad), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                    Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(8, 0, 0, 0), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Top
+                };
+                x.Click += (a, b) => { AppState.Error = null; _errBox.Visibility = Visibility.Collapsed; };
+                eg.Children.Add(x);
+                _errBox.Background = Ui.BrPanel2; _errBox.BorderBrush = Ui.BrBad; _errBox.BorderThickness = new Thickness(1); _errBox.Child = eg;
+                titles.Children.Add(_errBox);
+            }
             header.Children.Add(titles);
             main.Children.Add(header);
             Grid.SetRow(_scroll, 1);
@@ -292,6 +308,8 @@ namespace IMenu.Inventory.App
             var fl = AppState.Flash; AppState.Flash = null;
             _flash.Text = fl ?? "";
             _flashBox.Visibility = string.IsNullOrEmpty(fl) ? Visibility.Collapsed : Visibility.Visible;
+            _err.Text = AppState.Error ?? "";
+            _errBox.Visibility = string.IsNullOrEmpty(AppState.Error) ? Visibility.Collapsed : Visibility.Visible;
             _host.Content = view;
             Anim.FadeSlide(view, 0, 12, 260);
             RefreshChip();

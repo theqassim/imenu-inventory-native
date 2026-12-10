@@ -23,6 +23,10 @@ namespace IMenu.Inventory.Core
             try
             {
                 File.Copy(dbPath, tmp, true);
+                // a WAL-mode db keeps recent writes in -wal/-shm beside it: copy them too (read only, source untouched)
+                foreach (var ext in new[] { "-wal", "-shm" })
+                    if (File.Exists(dbPath + ext))
+                        try { File.Copy(dbPath + ext, tmp + ext, true); } catch { }
                 var cs = "Data Source=" + tmp + ";Version=3;Read Only=True;Pooling=False;";
                 using (var cn = new SQLiteConnection(cs))
                 {
@@ -40,7 +44,8 @@ namespace IMenu.Inventory.Core
             }
             finally
             {
-                try { File.Delete(tmp); } catch { }
+                foreach (var f in new[] { tmp, tmp + "-wal", tmp + "-shm", tmp + "-journal" })
+                    try { if (File.Exists(f)) File.Delete(f); } catch { }
             }
             return data;
         }

@@ -13,6 +13,8 @@ namespace IMenu.Inventory.App
         public static string DataFile { get; private set; }
         /// <summary>One-line result of the last action, shown inline under the page title (no popups).</summary>
         public static string Flash { get; set; }
+        /// <summary>Failure text that stays on screen until the user dismisses it.</summary>
+        public static string Error { get; set; }
 
         private static readonly JsonSerializerOptions Opts = new JsonSerializerOptions
         {

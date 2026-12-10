@@ -616,15 +616,16 @@ namespace IMenu.Inventory.App
             var s = AppState.State;
             if (string.IsNullOrWhiteSpace(s.Settings.CashierDbPath))
             {
-                AppState.Flash = "حدد مسار قاعدة الكاشير في الإعدادات الأول";
+                AppState.Error = "حدد مسار قاعدة الكاشير في الإعدادات الأول";
                 return false;
             }
             var data = CashierReader.Read(s.Settings.CashierDbPath, InvMath.Today());
             if (!data.Ok)
             {
-                AppState.Flash = "مش عارف أقرا قاعدة الكاشير: " + data.Error;
+                AppState.Error = "مش عارف أقرا قاعدة الكاشير: " + data.Error;
                 return false;
             }
+            AppState.Error = null;
             int newProducts = 0;
             foreach (var p in data.Products)
             {
