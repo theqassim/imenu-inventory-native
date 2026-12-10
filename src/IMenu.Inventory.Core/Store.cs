@@ -391,6 +391,8 @@ namespace IMenu.Inventory.Core
             {
                 var key = "r" + r.Id;
                 if (s.Sync.Returns.ContainsKey(key)) continue;
+                // a return counts only when its sale was recorded here
+                if (!s.Sync.Orders.ContainsKey(r.OrderId.ToString())) continue;
                 foreach (var it in r.Items)
                 {
                     var rec = RecipeForProduct(s, it.ProductId);

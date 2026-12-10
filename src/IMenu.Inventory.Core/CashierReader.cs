@@ -50,6 +50,31 @@ namespace IMenu.Inventory.Core
             return data;
         }
 
+        /// <summary>The cashier stores product names and descriptions as JSON text {"ar":"..","en":".."}. Returns the Arabic text, else English, else the raw text.</summary>
+        public static string Loc(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var s = raw.Trim();
+            if (s[0] != '{') return s;
+            try
+            {
+                using (var doc = JsonDocument.Parse(s))
+                {
+                    JsonElement v;
+                    if (doc.RootElement.TryGetProperty("ar", out v) && v.ValueKind == JsonValueKind.String && v.GetString().Trim().Length > 0) return v.GetString().Trim();
+                    if (doc.RootElement.TryGetProperty("en", out v) && v.ValueKind == JsonValueKind.String && v.GetString().Trim().Length > 0) return v.GetString().Trim();
+                }
+            }
+            catch { }
+            return s;
+        }
+
+        /// <summary>Where the offline cashier keeps its database: %APPDATA%\iMenuData\database.db (SQLite exported by sql.js, no WAL).</summary>
+        public static string DefaultDbPath()
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "iMenuData", "database.db");
+        }
+
         private static List<Product> ReadProducts(SQLiteConnection cn)
         {
             var list = new List<Product>();
@@ -61,9 +86,9 @@ namespace IMenu.Inventory.Core
                         list.Add(new Product
                         {
                             Id = Convert.ToInt64(r["id"]),
-                            Name = r["name"] == DBNull.Value ? "" : Convert.ToString(r["name"]),
+                            Name = r["name"] == DBNull.Value ? "" : Loc(Convert.ToString(r["name"])),
                             Price = r["price"] == DBNull.Value ? 0 : Convert.ToDouble(r["price"]),
-                            Category = r["category"] == DBNull.Value ? "" : Convert.ToString(r["category"])
+                            Category = r["category"] == DBNull.Value ? "" : Loc(Convert.ToString(r["category"]))
                         });
             }
             return list;
@@ -91,25 +116,33 @@ namespace IMenu.Inventory.Core
 
         private static List<CashierReturn> ReadReturns(SQLiteConnection cn, string date)
         {
+            // The cashier has no returns table. A return is an order that was cancelled or refunded and gave its
+            // stock back: its stock_logs row has type 'refund'. The id is the order id, the date is the refund date.
             var list = new List<CashierReturn>();
             try
             {
                 using (var cmd = cn.CreateCommand())
                 {
-                    cmd.CommandText = "SELECT id, orderId, items, createdAt FROM acc_returns WHERE date(createdAt)=date(@d) ORDER BY id";
+                    cmd.CommandText = "SELECT o.id AS id, o.items AS items, MIN(l.date) AS refundedAt FROM orders o " +
+                                      "JOIN stock_logs l ON l.orderId = o.id AND l.type = 'refund' " +
+                                      "WHERE o.status IN ('canceled','cancelled','refunded') AND date(l.date) = date(@d) " +
+                                      "GROUP BY o.id ORDER BY o.id";
                     cmd.Parameters.AddWithValue("@d", date);
                     using (var r = cmd.ExecuteReader())
                         while (r.Read())
+                        {
+                            var at = r["refundedAt"] == DBNull.Value ? date : Convert.ToString(r["refundedAt"]);
                             list.Add(new CashierReturn
                             {
                                 Id = Convert.ToInt64(r["id"]),
-                                OrderId = r["orderId"] == DBNull.Value ? 0 : Convert.ToInt64(r["orderId"]),
-                                Date = r["createdAt"] == DBNull.Value ? date : Convert.ToString(r["createdAt"]).Substring(0, Math.Min(10, Convert.ToString(r["createdAt"]).Length)),
+                                OrderId = Convert.ToInt64(r["id"]),
+                                Date = at.Length >= 10 ? at.Substring(0, 10) : date,
                                 Items = ParseItems(r["items"] == DBNull.Value ? "[]" : Convert.ToString(r["items"]))
                             });
+                        }
                 }
             }
-            catch { /* the returns table only exists on newer cashiers */ }
+            catch { /* no stock_logs table: no returns */ }
             return list;
         }
 
@@ -123,7 +156,7 @@ namespace IMenu.Inventory.Core
                 {
                     cmd.CommandText = "SELECT id, name FROM stock_items";
                     using (var r = cmd.ExecuteReader())
-                        while (r.Read()) stock[Convert.ToString(r["id"])] = Convert.ToString(r["name"]);
+                        while (r.Read()) stock[Convert.ToString(r["id"])] = Loc(Convert.ToString(r["name"]));
                 }
                 using (var cmd = cn.CreateCommand())
                 {
@@ -152,7 +185,7 @@ namespace IMenu.Inventory.Core
                                 list.Add(new Suggestion
                                 {
                                     ProductId = Convert.ToInt64(r["id"]),
-                                    ProductName = Convert.ToString(r["name"]),
+                                    ProductName = Loc(Convert.ToString(r["name"])),
                                     Lines = lines
                                 });
                         }
@@ -176,7 +209,7 @@ namespace IMenu.Inventory.Core
                         else if (el.TryGetProperty("id", out v) && v.ValueKind != JsonValueKind.Null) pid = v.GetInt64();
                         if (el.TryGetProperty("qty", out v) && v.ValueKind == JsonValueKind.Number) qty = v.GetDouble();
                         else if (el.TryGetProperty("quantity", out v) && v.ValueKind == JsonValueKind.Number) qty = v.GetDouble();
-                        if (el.TryGetProperty("name", out v) && v.ValueKind == JsonValueKind.String) name = v.GetString();
+                        if (el.TryGetProperty("name", out v)) name = v.ValueKind == JsonValueKind.String ? Loc(v.GetString()) : (v.ValueKind == JsonValueKind.Object ? Loc(v.GetRawText()) : "");
                         if (pid != 0 && qty > 0) list.Add(new CashierOrderItem { ProductId = pid, Qty = qty, Name = name ?? "" });
                     }
             }

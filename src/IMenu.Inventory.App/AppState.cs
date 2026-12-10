@@ -28,6 +28,12 @@ namespace IMenu.Inventory.App
             Directory.CreateDirectory(DataDir);
             DataFile = Path.Combine(DataDir, "inventory-data.json");
             State = Load();
+            try
+            {
+                if (string.IsNullOrWhiteSpace(State.Settings.CashierDbPath) && File.Exists(IMenu.Inventory.Core.CashierReader.DefaultDbPath()))
+                    State.Settings.CashierDbPath = IMenu.Inventory.Core.CashierReader.DefaultDbPath();
+            }
+            catch { }
         }
 
         public static InventoryState Load()

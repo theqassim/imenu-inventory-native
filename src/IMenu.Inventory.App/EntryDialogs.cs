@@ -614,6 +614,8 @@ namespace IMenu.Inventory.App
         public static bool PullFromCashier(Window owner)
         {
             var s = AppState.State;
+            if (string.IsNullOrWhiteSpace(s.Settings.CashierDbPath) && System.IO.File.Exists(CashierReader.DefaultDbPath()))
+                s.Settings.CashierDbPath = CashierReader.DefaultDbPath();
             if (string.IsNullOrWhiteSpace(s.Settings.CashierDbPath))
             {
                 AppState.Error = "حدد مسار قاعدة الكاشير في الإعدادات الأول";

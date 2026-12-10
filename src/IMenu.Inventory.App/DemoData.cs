@@ -15,7 +15,7 @@ namespace IMenu.Inventory.App
             var d1 = InvMath.ShiftDate(d0, -1);
             var d2 = InvMath.ShiftDate(d0, -2);
             s.Settings.Branch = "شارع التسعين";
-            s.Settings.CashierDbPath = @"C:\Program Files\iMenu\i-smart-menu.db";
+            s.Settings.CashierDbPath = IMenu.Inventory.Core.CashierReader.DefaultDbPath();
 
             void M(string id, string name, string kind, string unit, double price, double alert, string section, double loss = 0)
                 => s.Materials.Add(new Material { Id = id, Name = name, Kind = kind, UnitId = unit, Price = price, Alert = alert, Section = section, LossPct = loss });
