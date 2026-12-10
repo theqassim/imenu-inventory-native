@@ -15,11 +15,16 @@ namespace IMenu.Inventory.App
     {
         public bool Ok;
         public readonly StackPanel Body = new StackPanel();
-        public readonly StackPanel Footer = new StackPanel { Orientation = Orientation.Horizontal };
+        public readonly StackPanel Footer = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         public readonly TextBlock ErrorText = Ui.T("", 12, Ui.BrBad);
 
-        public Sheet(Window owner, string title, double width = 680, double maxBody = 520, string subtitle = null)
+        private readonly Window _anchor;
+        private readonly TextBlock _total = Ui.Num("", 15, Ui.BrTxt, true);
+        private Window _dim;
+
+        public Sheet(Window owner, string title, double width = 680, double maxBody = 520, string subtitle = null, string icon = null, bool danger = false)
         {
+            _anchor = owner;
             Owner = owner;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
@@ -28,7 +33,7 @@ namespace IMenu.Inventory.App
             ShowInTaskbar = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             SizeToContent = SizeToContent.Height;
-            Width = width;
+            Width = width >= 700 ? 800 : 560;
             FlowDirection = FlowDirection.RightToLeft;
             FontFamily = Ui.Font;
             Title = title;
@@ -42,24 +47,36 @@ namespace IMenu.Inventory.App
             };
             var stack = new StackPanel();
 
-            var head = new Grid { Margin = new Thickness(20, 16, 20, 12) };
+            // header: icon tile, title, subtitle, square close
+            var head = new Grid { Margin = new Thickness(20, 16, 20, 14) };
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var titles = new StackPanel();
-            titles.Children.Add(Ui.T(title, 16, Ui.BrTxt, true));
+
+            var tile = Ui.IconTile(icon ?? IconFor(title), danger);
+            tile.VerticalAlignment = VerticalAlignment.Center;
+            head.Children.Add(tile);
+
+            var titles = new StackPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            titles.Children.Add(Ui.T(title, 18, Ui.BrTxt, true));
             if (!string.IsNullOrEmpty(subtitle))
             {
-                var sub = Ui.T(subtitle, 11, Ui.BrMute);
-                sub.Margin = new Thickness(0, 3, 0, 0);
+                var sub = Ui.T(subtitle, 12, Ui.BrMute);
+                sub.Margin = new Thickness(0, 2, 0, 0);
                 titles.Children.Add(sub);
             }
+            Grid.SetColumn(titles, 1);
             head.Children.Add(titles);
+
             var close = Ui.Btn("", false, (a, b) => { Ok = false; Close(); }, true);
-            close.Content = Icons.Icon("close", 13, Ui.BrDim);
-            close.Padding = new Thickness(9, 7, 9, 7);
-            close.VerticalAlignment = VerticalAlignment.Top;
-            Grid.SetColumn(close, 1);
+            close.Content = Icons.Icon("close", 14, Ui.BrDim);
+            close.Width = 32;
+            close.Height = 32;
+            close.Padding = new Thickness(0);
+            close.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(close, 2);
             head.Children.Add(close);
+
             stack.Children.Add(head);
             stack.Children.Add(new Border { Height = 1, Background = Ui.BrLine });
 
@@ -72,22 +89,74 @@ namespace IMenu.Inventory.App
             });
 
             ErrorText.Visibility = Visibility.Collapsed;
-            ErrorText.Margin = new Thickness(20, 4, 20, 0);
+            ErrorText.Margin = new Thickness(20, 4, 20, 8);
             stack.Children.Add(ErrorText);
 
+            // footer: primary on the right, total on the left
+            var footerInner = new Grid();
+            footerInner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            footerInner.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            footerInner.Children.Add(Footer);
+            _total.VerticalAlignment = VerticalAlignment.Center;
+            _total.Visibility = Visibility.Collapsed;
+            _total.Margin = new Thickness(12, 0, 0, 0);
+            Grid.SetColumn(_total, 1);
+            footerInner.Children.Add(_total);
+
+            stack.Children.Add(new Border { Height = 1, Background = Ui.BrLine });
             stack.Children.Add(new Border
             {
                 Background = Ui.BrBg2,
                 CornerRadius = new CornerRadius(0, 0, 15, 15),
                 Padding = new Thickness(20, 12, 20, 14),
-                Margin = new Thickness(0, 12, 0, 0),
-                Child = Footer
+                Child = footerInner
             });
 
             outer.Child = stack;
-            Content = outer;
+
+            var shade = new Border
+            {
+                Background = Ui.BrPanel,
+                CornerRadius = new CornerRadius(16),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect
+                {
+                    BlurRadius = 30,
+                    ShadowDepth = 0,
+                    Opacity = 0.55,
+                    Color = Colors.Black
+                }
+            };
+            var root = new Grid { Margin = new Thickness(18) };
+            root.Children.Add(shade);
+            root.Children.Add(outer);
+            Content = root;
+
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { Ok = false; Close(); } };
             Loaded += (s, e) => Anim.FadeSlide(outer, 0, 10, 200);
+        }
+
+        private static string IconFor(string title)
+        {
+            var t = title ?? "";
+            if (t.Contains("هالك")) return "waste";
+            if (t.Contains("تحويل")) return "transfer";
+            if (t.Contains("توريد")) return "box";
+            if (t.Contains("وصفة")) return "recipe";
+            if (t.Contains("وحدة")) return "unit";
+            if (t.Contains("جرد")) return "check";
+            if (t.Contains("تشغيل")) return "factory";
+            if (t.Contains("خامة")) return "edit";
+            if (t.Contains("كاشير")) return "cart";
+            if (t.Contains("تصفير")) return "alert";
+            if (t.Contains("إعدادات")) return "gear";
+            return "box";
+        }
+
+        /// <summary>Running total on the left of the footer, e.g. the supply value.</summary>
+        public void SetTotal(string text)
+        {
+            _total.Text = text ?? "";
+            _total.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         public void Fail(string message)
@@ -106,31 +175,103 @@ namespace IMenu.Inventory.App
 
         public bool Run()
         {
+            try
+            {
+                if (_anchor != null && _anchor.IsLoaded && _anchor.ActualWidth > 0 && _anchor.ActualHeight > 0)
+                {
+                    _dim = DimLayer.Show(_anchor);
+                    if (_dim != null) Owner = _dim;
+                }
+            }
+            catch { _dim = null; }
             ShowDialog();
+            if (_dim != null)
+            {
+                try { _dim.Close(); } catch { }
+                _dim = null;
+            }
             return Ok;
+        }
+    }
+
+    /// <summary>Dark layer over the owner while a sheet is open. Best effort: a sheet still opens without it.</summary>
+    internal static class DimLayer
+    {
+        public static Window Show(Window owner)
+        {
+            var dpi = VisualTreeHelper.GetDpi(owner);
+            var topLeft = owner.PointToScreen(new Point(0, 0));
+            var layer = new Window
+            {
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = true,
+                Background = Brushes.Transparent,
+                ResizeMode = ResizeMode.NoResize,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+                Focusable = false,
+                IsHitTestVisible = false,
+                Owner = owner,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = topLeft.X / dpi.DpiScaleX,
+                Top = topLeft.Y / dpi.DpiScaleY,
+                Width = owner.ActualWidth,
+                Height = owner.ActualHeight,
+                Content = new Border { Background = Ui.BrDimLayer }
+            };
+            layer.Show();
+            return layer;
         }
     }
 
     /// <summary>Field builders shared by every dialog.</summary>
     public static class F
     {
+        /// <summary>One 40px field, same look everywhere. Hints go under the field as text, never as a tooltip.</summary>
         public static TextBox Input(string value = "", bool numeric = false, string hint = null)
         {
             var tb = new TextBox
             {
                 Text = value ?? "",
+                Height = 40,
                 Background = Ui.BrBg2,
                 Foreground = Ui.BrTxt,
                 BorderBrush = Ui.BrLine,
                 BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 6, 8, 6),
+                Padding = new Thickness(10, 0, 10, 0),
                 FontFamily = Ui.Font,
                 FontSize = 13,
                 CaretBrush = Ui.BrTxt,
-                FlowDirection = numeric ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
-                ToolTip = hint
+                FlowDirection = numeric ? FlowDirection.LeftToRight : FlowDirection.RightToLeft
             };
             return tb;
+        }
+
+        /// <summary>Section caption with a thin rule, as in the approved mock.</summary>
+        public static FrameworkElement Section(string title)
+        {
+            var g = new Grid { Margin = new Thickness(0, 4, 0, 10) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.Children.Add(Ui.T(title, 12, Ui.BrDim, true));
+            var line = new Border
+            {
+                Height = 1,
+                Background = Ui.BrLine,
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(line, 1);
+            g.Children.Add(line);
+            return g;
+        }
+
+        /// <summary>Small text under a field, used instead of tooltips.</summary>
+        public static TextBlock Hint(string text)
+        {
+            var t = Ui.T(text, 11, Ui.BrMute);
+            t.Margin = new Thickness(0, 3, 0, 0);
+            return t;
         }
 
         public static FrameworkElement Group(string label, FrameworkElement control, string hint = null)
@@ -228,7 +369,8 @@ namespace IMenu.Inventory.App
             BorderBrush = Ui.BrLine;
             BorderThickness = new Thickness(1);
             CornerRadius = new CornerRadius(10);
-            Padding = new Thickness(10, 6, 10, 6);
+            Padding = new Thickness(10, 3, 10, 3);
+            Height = 40;
             Cursor = Cursors.Hand;
             if (width > 0) Width = width;
 
@@ -239,7 +381,7 @@ namespace IMenu.Inventory.App
             _cap.Text = Placeholder;
             _cap.TextWrapping = TextWrapping.NoWrap;
             texts.Children.Add(_cap);
-            _note.FontSize = 10.5;
+            _note.FontSize = 10;
             texts.Children.Add(_note);
             g.Children.Add(texts);
             var chev = Icons.Icon("chevron", 13, Ui.BrMute);

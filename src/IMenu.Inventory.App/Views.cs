@@ -955,6 +955,21 @@ namespace IMenu.Inventory.App
             var syncCard = Ui.Card(sync);
             syncCard.Margin = new Thickness(0, 12, 0, 0);
             root.Children.Add(syncCard);
+
+            var danger = new StackPanel();
+            danger.Children.Add(Ui.T("منطقة الخطر", 14, Ui.BrBad, true));
+            var dangerNote = Ui.T("تصفير البيانات بيمسح الخامات والمنتجات والوصفات والحركات والجرد والورديات، وبيسيب الإعدادات والوحدات ومفتاح الكاشير زي ما هي. البرنامج بيعمل نسخة احتياطية الأول.", 12, Ui.BrDim);
+            dangerNote.Margin = new Thickness(0, 6, 0, 10);
+            danger.Children.Add(dangerNote);
+            var resetBtn = Ui.Danger("waste", "تصفير البيانات", (a, b) =>
+            {
+                if (ResetDialog.Show(_win)) _win.Refresh();
+            });
+            resetBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            danger.Children.Add(resetBtn);
+            var dangerCard = Ui.Card(danger);
+            dangerCard.Margin = new Thickness(0, 12, 0, 0);
+            root.Children.Add(dangerCard);
             return root;
         }
     }

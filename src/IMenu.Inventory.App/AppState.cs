@@ -117,5 +117,26 @@ namespace IMenu.Inventory.App
             State = InventoryState.CreateEmpty();
             Save();
         }
+
+        /// <summary>
+        /// Writes a full copy to backups\before-reset-*.json first (that name is never rotated and never
+        /// auto-restored), then starts from an empty state that keeps the settings and the units only.
+        /// Throws if the backup could not be written, so nothing is cleared on a failed backup.
+        /// </summary>
+        public static string WipeWithBackup()
+        {
+            var dir = Path.Combine(DataDir, "backups");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "before-reset-" + DateTime.Now.ToString("yyyy-MM-dd-HH-mm-ss") + ".json");
+            File.WriteAllText(path, JsonSerializer.Serialize(State, Opts));
+
+            var fresh = InventoryState.CreateEmpty();
+            fresh.Settings = State.Settings;
+            if (State.Units != null && State.Units.Count > 0) fresh.Units = State.Units;
+            fresh.Sync = new SyncState();
+            State = fresh;
+            Save();
+            return path;
+        }
     }
 }

@@ -51,6 +51,13 @@ namespace IMenu.Inventory.App
             return TodayText();
         }
 
+        private static Unit UnitOf(string materialId)
+        {
+            var s = AppState.State;
+            var m = string.IsNullOrEmpty(materialId) ? null : InvMath.Material(s, materialId);
+            return m == null ? null : InvMath.Unit(s, m.UnitId);
+        }
+
         // ---------------------------------------------------------------- materials
         public static bool Material(Window owner, string id)
         {
@@ -132,7 +139,7 @@ namespace IMenu.Inventory.App
         private class StockRow
         {
             public Picker Pick;
-            public TextBox Qty;
+            public QtyBox Qty;
             public TextBox Price;
             public Grid Host;
         }
@@ -145,6 +152,20 @@ namespace IMenu.Inventory.App
             var sheet = new Sheet(owner, "توريد للمصنع", 780, 520, "اللي بيتورد بيتضاف لمخزن المصنع، ومنه بيتحول للمطعم");
             var rows = new StackPanel();
             var uis = new List<StockRow>();
+            Action refreshTotal = null;
+            refreshTotal = () =>
+            {
+                double sum = 0;
+                foreach (var ui in uis)
+                {
+                    if (!ui.Qty.HasValue) continue;
+                    var m = InvMath.Material(s, ui.Pick.SelectedKey);
+                    double price;
+                    if (!F.TryNum(ui.Price, out price)) price = m == null ? 0 : m.Price;
+                    sum += ui.Qty.Num * price;
+                }
+                sheet.SetTotal(sum > 0 ? "الإجمالي " + InvMath.Money(s, sum) : "");
+            };
 
             Action addRow = () =>
             {
@@ -152,19 +173,23 @@ namespace IMenu.Inventory.App
                 ui.Pick = new Picker();
                 ui.Pick.SetItems(MaterialItems(s, false, false, StoreKind.Factory));
                 if (materialId != null) ui.Pick.SelectKey(materialId);
-                ui.Qty = F.Input("", true);
-                ui.Price = F.Input("", true, "فاضي = سعر الخامة الحالي");
+                ui.Qty = new QtyBox();
+                ui.Qty.SetUnit(UnitOf(ui.Pick.SelectedKey));
+                ui.Price = F.Input("", true);
+                ui.Pick.Picked += item => ui.Qty.SetUnit(UnitOf(item == null ? null : item.Key));
                 var host = new Grid { Margin = new Thickness(0, 0, 0, 6) };
                 host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+                host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
                 host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
                 host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
                 host.Children.Add(ui.Pick);
                 Grid.SetColumn(ui.Qty, 1); ui.Qty.Margin = new Thickness(6, 0, 0, 0); host.Children.Add(ui.Qty);
                 Grid.SetColumn(ui.Price, 2); ui.Price.Margin = new Thickness(6, 0, 0, 0); host.Children.Add(ui.Price);
+                ui.Qty.Changed += (a, b) => { if (refreshTotal != null) refreshTotal(); };
+                ui.Price.TextChanged += (a, b) => { if (refreshTotal != null) refreshTotal(); };
                 var del = Icons.With("close", "", false, (a, b) =>
                 {
-                    if (uis.Count <= 1) { ui.Qty.Text = ""; ui.Price.Text = ""; return; }
+                    if (uis.Count <= 1) { ui.Qty.Clear(); ui.Price.Text = ""; return; }
                     rows.Children.Remove(host);
                     uis.Remove(ui);
                 }, true);
@@ -174,44 +199,48 @@ namespace IMenu.Inventory.App
                 ui.Host = host;
                 uis.Add(ui);
                 rows.Children.Add(host);
+                if (refreshTotal != null) refreshTotal();
             };
 
             var head = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             var h1 = Ui.T("الخامة", 11, Ui.BrMute); head.Children.Add(h1);
             var h2 = Ui.T("الكمية", 11, Ui.BrMute); Grid.SetColumn(h2, 1); head.Children.Add(h2);
             var h3 = Ui.T("سعر الوحدة", 11, Ui.BrMute); Grid.SetColumn(h3, 2); head.Children.Add(h3);
+            sheet.Body.Children.Add(F.Section("بنود التوريد"));
             sheet.Body.Children.Add(head);
             sheet.Body.Children.Add(rows);
             addRow();
 
             var addBtn = Icons.With("plus", "بند", false, (a, b) => addRow(), true);
             addBtn.HorizontalAlignment = HorizontalAlignment.Right;
-            addBtn.Margin = new Thickness(0, 6, 0, 10);
+            addBtn.Margin = new Thickness(0, 6, 0, 0);
             sheet.Body.Children.Add(addBtn);
+            sheet.Body.Children.Add(F.Hint("سعر الوحدة لو سيبته فاضي بياخد سعر الخامة الحالي"));
 
+            sheet.Body.Children.Add(F.Section("بيانات التوريد"));
             var supplier = F.Input("");
-            var date = F.Input(DateText(), true);
+            var date = new DateBox(DateText());
             var note = F.Input("");
             sheet.Body.Children.Add(F.Row(
                 F.Group("المورد", supplier),
-                F.Group("التاريخ", date, "سنة-شهر-يوم"),
+                F.Group("التاريخ", date),
                 F.Group("ملاحظة", note)));
 
             sheet.AddButton("save", "حفظ التوريد", true, (a, b) =>
             {
-                var dt = F.Val(date);
+                var dt = date.Text;
                 if (!F.IsDate(dt)) { sheet.Fail("التاريخ لازم يكون بصيغة 2026-12-10"); return; }
                 int n = 0;
                 foreach (var ui in uis)
                 {
                     if (ui.Pick.Selected == null) continue;
-                    double q;
-                    if (!F.TryNum(ui.Qty, out q) || q <= 0) continue;
-                    InvMath.AddSupply(s, ui.Pick.SelectedKey, q, F.NumOrNull(ui.Price), F.Val(supplier), dt, F.Val(note));
+                    if (ui.Qty.Invalid) { sheet.Fail("الكمية في بند مش مظبوطة — أرقام بس"); return; }
+                    if (!ui.Qty.HasValue || ui.Qty.Num <= 0) continue;
+                    InvMath.AddSupply(s, ui.Pick.SelectedKey, ui.Qty.Num, F.NumOrNull(ui.Price), F.Val(supplier), dt, F.Val(note));
                     n++;
                 }
                 if (n == 0) { sheet.Fail("اكتب كمية في بند واحد على الأقل"); return; }
@@ -240,16 +269,18 @@ namespace IMenu.Inventory.App
                 ui.Pick = new Picker();
                 ui.Pick.SetItems(MaterialItems(s, false, false, StoreKind.Factory));
                 if (materialId != null) ui.Pick.SelectKey(materialId);
-                ui.Qty = F.Input("", true);
+                ui.Qty = new QtyBox();
+                ui.Qty.SetUnit(UnitOf(ui.Pick.SelectedKey));
+                ui.Pick.Picked += item => ui.Qty.SetUnit(UnitOf(item == null ? null : item.Key));
                 var host = new Grid { Margin = new Thickness(0, 0, 0, 6) };
                 host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+                host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
                 host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
                 host.Children.Add(ui.Pick);
                 Grid.SetColumn(ui.Qty, 1); ui.Qty.Margin = new Thickness(6, 0, 0, 0); host.Children.Add(ui.Qty);
                 var del = Icons.With("close", "", false, (a, b) =>
                 {
-                    if (uis.Count <= 1) { ui.Qty.Text = ""; return; }
+                    if (uis.Count <= 1) { ui.Qty.Clear(); return; }
                     rows.Children.Remove(host);
                     uis.Remove(ui);
                 }, true);
@@ -263,34 +294,37 @@ namespace IMenu.Inventory.App
 
             var head = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             head.Children.Add(Ui.T("الخامة", 11, Ui.BrMute));
             var hq = Ui.T("الكمية", 11, Ui.BrMute); Grid.SetColumn(hq, 1); head.Children.Add(hq);
+            sheet.Body.Children.Add(F.Section("بنود التحويل"));
             sheet.Body.Children.Add(head);
             sheet.Body.Children.Add(rows);
             addRow();
 
             var addBtn = Icons.With("plus", "بند", false, (a, b) => addRow(), true);
             addBtn.HorizontalAlignment = HorizontalAlignment.Right;
-            addBtn.Margin = new Thickness(0, 6, 0, 10);
+            addBtn.Margin = new Thickness(0, 6, 0, 0);
             sheet.Body.Children.Add(addBtn);
 
-            var date = F.Input(DateText(), true);
+            sheet.Body.Children.Add(F.Section("بيانات التحويل"));
+            var date = new DateBox(DateText());
             var note = F.Input("");
             sheet.Body.Children.Add(F.Row(F.Group("التاريخ", date), F.Group("ملاحظة", note)));
 
             sheet.AddButton("save", "تحويل", true, (a, b) =>
             {
-                var dt = F.Val(date);
+                var dt = date.Text;
                 if (!F.IsDate(dt)) { sheet.Fail("التاريخ لازم يكون بصيغة 2026-12-10"); return; }
                 var wanted = new Dictionary<string, double>();
                 var lines = new List<Tuple<string, double>>();
                 foreach (var ui in uis)
                 {
                     if (ui.Pick.Selected == null) continue;
-                    double q;
-                    if (!F.TryNum(ui.Qty, out q) || q <= 0) continue;
+                    if (ui.Qty.Invalid) { sheet.Fail("الكمية في بند مش مظبوطة — أرقام بس"); return; }
+                    if (!ui.Qty.HasValue || ui.Qty.Num <= 0) continue;
+                    var q = ui.Qty.Num;
                     var key = ui.Pick.SelectedKey;
                     if (!wanted.ContainsKey(key)) wanted[key] = 0;
                     wanted[key] += q;
@@ -329,7 +363,9 @@ namespace IMenu.Inventory.App
             pick.SetItems(MaterialItems(s, false, false, store));
             if (materialId != null) pick.SelectKey(materialId);
             var storePick = StorePicker(store);
-            var qty = F.Input("", true);
+            var qty = new QtyBox();
+            qty.SetUnit(UnitOf(pick.SelectedKey));
+            pick.Picked += item => qty.SetUnit(UnitOf(item == null ? null : item.Key));
             var reason = new Picker();
             reason.SetItems(new List<PickerItem>
             {
@@ -340,10 +376,11 @@ namespace IMenu.Inventory.App
                 new PickerItem("رجوع من عميل", "رجوع من عميل", ""),
                 new PickerItem("تاني", "سبب تاني", "اكتبه تحت")
             });
-            var otherReason = F.Input("", false, "لو السبب مش في القايمة");
-            var date = F.Input(DateText(), true);
+            var otherReason = F.Input("");
+            var date = new DateBox(DateText());
             var note = F.Input("");
 
+            sheet.Body.Children.Add(F.Section("بيانات الهالك"));
             sheet.Body.Children.Add(F.Row(F.Group("الخامة", pick), F.Group("المخزن", storePick)));
             sheet.Body.Children.Add(F.Row(F.Group("الكمية", qty), F.Group("السبب", reason)));
             sheet.Body.Children.Add(F.Group("سبب تاني (اختياري)", otherReason));
@@ -352,9 +389,10 @@ namespace IMenu.Inventory.App
             sheet.AddButton("save", "حفظ الهالك", true, (a, b) =>
             {
                 if (pick.Selected == null) { sheet.Fail("اختار الخامة"); return; }
-                double q;
-                if (!F.TryNum(qty, out q) || q <= 0) { sheet.Fail("اكتب الكمية"); return; }
-                var dt = F.Val(date);
+                if (qty.Invalid) { sheet.Fail(qty.Error); return; }
+                if (!qty.HasValue || qty.Num <= 0) { sheet.Fail("اكتب الكمية"); return; }
+                var q = qty.Num;
+                var dt = date.Text;
                 if (!F.IsDate(dt)) { sheet.Fail("التاريخ لازم يكون بصيغة 2026-12-10"); return; }
                 var why = F.Val(otherReason);
                 if (why.Length == 0) why = reason.Selected == null ? "" : reason.Selected.Caption;
@@ -387,7 +425,10 @@ namespace IMenu.Inventory.App
             var output = new Picker();
             output.SetItems(operating.Select(m => new PickerItem(m.Id, m.Name, InvMath.UnitLabel(s, m))).ToList());
             if (existing != null) output.SelectKey(existing.OutputMaterialId);
-            var outQty = F.Input(existing == null ? "" : InvMath.Round(existing.OutputQty).ToString("0.###"), true);
+            var outQty = new QtyBox();
+            outQty.SetUnit(UnitOf(output.SelectedKey));
+            if (existing != null && existing.OutputQty > 0) outQty.Text = InvMath.Round(existing.OutputQty).ToString("0.###");
+            output.Picked += item => outQty.SetUnit(UnitOf(item == null ? null : item.Key));
             var lines = new RecipeLineList(true, "خامة أساسية");
             lines.ItemsProvider = () => MaterialItems(s, false, false, StoreKind.Factory);
             if (existing != null && existing.Inputs.Count > 0)
@@ -403,8 +444,9 @@ namespace IMenu.Inventory.App
                 var n = F.Val(name);
                 if (n.Length == 0) { sheet.Fail("اكتب اسم الوصفة"); return; }
                 if (output.Selected == null) { sheet.Fail("اختار الخامة الناتجة"); return; }
-                double oq;
-                if (!F.TryNum(outQty, out oq) || oq <= 0) { sheet.Fail("اكتب الكمية الناتجة"); return; }
+                if (outQty.Invalid) { sheet.Fail(outQty.Error); return; }
+                if (!outQty.HasValue || outQty.Num <= 0) { sheet.Fail("اكتب الكمية الناتجة"); return; }
+                var oq = outQty.Num;
                 var inputLines = lines.Read();
                 if (inputLines.Count == 0) { sheet.Fail("ضيف خامة واحدة على الأقل"); return; }
                 var loop = InvMath.PrepCycle(s, existing == null ? null : existing.Id, output.SelectedKey, inputLines);
@@ -445,7 +487,9 @@ namespace IMenu.Inventory.App
             var outMat = InvMath.Material(s, r.OutputMaterialId);
 
             var sheet = new Sheet(owner, "تشغيل " + r.Name, 620, 420, "بيتخصم من المصنع بالنسبة، وبيتضاف خامة تشغيلية");
-            var qty = F.Input(InvMath.Round(r.OutputQty).ToString("0.###"), true);
+            var qty = new QtyBox();
+            qty.SetUnit(outMat == null ? null : InvMath.Unit(s, outMat.UnitId));
+            qty.Text = InvMath.Round(r.OutputQty).ToString("0.###");
             sheet.Body.Children.Add(F.Group("الكمية الناتجة", qty));
             var preview = new StackPanel();
             sheet.Body.Children.Add(preview);
@@ -453,8 +497,8 @@ namespace IMenu.Inventory.App
             Action refresh = () =>
             {
                 preview.Children.Clear();
-                double q;
-                var factor = F.TryNum(qty, out q) && q > 0 && r.OutputQty > 0 ? q / r.OutputQty : 1;
+                var q = qty.HasValue ? qty.Num : 0;
+                var factor = q > 0 && r.OutputQty > 0 ? q / r.OutputQty : 1;
                 foreach (var inp in r.Inputs)
                 {
                     var m = InvMath.Material(s, inp.MaterialId);
@@ -470,13 +514,14 @@ namespace IMenu.Inventory.App
                     preview.Children.Add(row);
                 }
             };
-            qty.TextChanged += (a, b) => refresh();
+            qty.Changed += (a, b) => refresh();
             refresh();
 
             sheet.AddButton("check", "تشغيل", true, (a, b) =>
             {
-                double q;
-                if (!F.TryNum(qty, out q) || q <= 0) { sheet.Fail("اكتب الكمية الناتجة"); return; }
+                if (qty.Invalid) { sheet.Fail(qty.Error); return; }
+                if (!qty.HasValue || qty.Num <= 0) { sheet.Fail("اكتب الكمية الناتجة"); return; }
+                var q = qty.Num;
                 var res = InvMath.RunPrep(s, r, q, InvMath.Today());
                 if (!res.Ok) { sheet.Fail(res.Error + (res.Short.Count > 0 ? ": " + string.Join("، ", res.Short) : "")); return; }
                 AppState.Save();

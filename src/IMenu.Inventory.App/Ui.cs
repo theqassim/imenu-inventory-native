@@ -40,6 +40,9 @@ namespace IMenu.Inventory.App
         public static readonly Brush BrWarn = B(Warn);
         public static readonly Brush BrBad = B(Bad);
         public static readonly Brush BrInfo = B(Info);
+        public static readonly Brush BrAccSoft = B(Color.FromArgb(0x26, 0x2F, 0xBF, 0x9B));
+        public static readonly Brush BrBadSoft = B(Color.FromArgb(0x26, 0xE2, 0x60, 0x4F));
+        public static readonly Brush BrDimLayer = B(Color.FromArgb(0xB4, 0x05, 0x07, 0x0A));
 
         public static void Init()
         {
@@ -83,6 +86,21 @@ namespace IMenu.Inventory.App
             };
         }
 
+        /// <summary>38px rounded icon tile used in dialog headers.</summary>
+        public static Border IconTile(string kind, bool danger = false)
+        {
+            return new Border
+            {
+                Width = 38,
+                Height = 38,
+                CornerRadius = new CornerRadius(11),
+                Background = danger ? BrBadSoft : BrAccSoft,
+                BorderBrush = danger ? B(Color.FromArgb(0x40, 0xE2, 0x60, 0x4F)) : B(Color.FromArgb(0x40, 0x2F, 0xBF, 0x9B)),
+                BorderThickness = new Thickness(1),
+                Child = Icons.Icon(kind, 18, danger ? BrBad : BrAcc, 1.9)
+            };
+        }
+
         public static Button Btn(string text, bool primary = false, RoutedEventHandler onClick = null, bool small = false)
         {
             var b = new Button
@@ -115,7 +133,31 @@ namespace IMenu.Inventory.App
             content.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
             content.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
             border.AppendChild(content);
-            return new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            off.Setters.Add(new Setter(UIElement.OpacityProperty, 0.4));
+            t.Triggers.Add(off);
+            return t;
+        }
+
+        /// <summary>Red filled button for destructive actions; text is dark so it reads on the red.</summary>
+        public static Button Danger(string kind, string label, RoutedEventHandler onClick, bool small = false)
+        {
+            var ink = B(Bg);
+            var b = Btn(label, false, onClick, small);
+            b.Background = BrBad;
+            b.BorderBrush = BrBad;
+            b.Foreground = ink;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            if (!string.IsNullOrEmpty(kind)) row.Children.Add(Icons.Icon(kind, small ? 13 : 15, ink));
+            if (!string.IsNullOrEmpty(label))
+            {
+                var t = T(label, small ? 12 : 13, ink, true);
+                t.Margin = new Thickness(6, 0, 0, 0);
+                row.Children.Add(t);
+            }
+            b.Content = row;
+            return b;
         }
 
         public static StackPanel VStack(double gap = 8)

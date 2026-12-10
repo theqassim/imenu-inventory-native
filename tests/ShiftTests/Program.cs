@@ -12,6 +12,30 @@ class T
     const string Order901 = @"{""id"":901,""number"":""1"",""created_at"":""2026-12-10T09:00:00"",""total"":120,""items"":[{""product_id"":7,""name"":""b"",""qty"":2}]}";
     static string Ret(int id, int orderId) => @"{""id"":" + id + @",""order_id"":" + orderId + @",""created_at"":""2026-12-10T10:00:00"",""items"":[{""product_id"":7,""name"":""b"",""qty"":1}]}";
 
+    static void QtyTests()
+    {
+        var kg = new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000 };
+        var pc = new Unit { Id = "u_pc", Name = "قطعة", SubPer = 0 };
+        double v; string err;
+        Check(Qty.TryParse("25", "222", kg, out v, out err) && Math.Abs(v - 25.222) < 1e-9, "qty: 25 كجم + 222 جرام = 25.222");
+        Check(Qty.TryParse("", "500", kg, out v, out err) && Math.Abs(v - 0.5) < 1e-9, "qty: grams on their own");
+        Check(Qty.TryParse("2", "1500", kg, out v, out err) && Math.Abs(v - 3.5) < 1e-9, "qty: grams over the sub unit carry into the big one");
+        Check(Qty.TryParse("25.5", "", kg, out v, out err) && Math.Abs(v - 25.5) < 1e-9, "qty: decimal in the big field becomes the remainder");
+        Check(!Qty.TryParse("", "", kg, out v, out err) && err == null, "qty: empty is not an error");
+        Check(!Qty.TryParse("abc", "", kg, out v, out err) && err != null, "qty: letters are refused");
+        Check(!Qty.TryParse("-3", "", kg, out v, out err) && err != null, "qty: negative is refused");
+        Check(!Qty.TryParse("1", "2.5", kg, out v, out err) && err != null, "qty: the small part must be whole");
+        Check(Qty.TryParse("2.25", "", pc, out v, out err) && Math.Abs(v - 2.25) < 1e-9, "qty: a unit with no sub unit keeps decimals");
+        double big, sub;
+        Qty.Split(25.222, kg, out big, out sub);
+        Check(big == 25 && sub == 222, "qty: splits back to 25 + 222");
+        Qty.Split(3.5, kg, out big, out sub);
+        Check(big == 3 && sub == 500, "qty: splits 3.5 كجم into 3 + 500");
+        Check(Qty.Format(25.222, kg) == "25 كجم + 222 جرام", "qty: wording matches the rest of the app");
+        Check(Qty.Format(3, kg) == "3 كجم", "qty: whole big part only");
+        Check(Qty.Format(0.222, kg) == "222 جرام", "qty: grams only");
+    }
+
     static void PrepTests()
     {
         var s = InventoryState.CreateEmpty();
@@ -74,6 +98,7 @@ class T
         Check(r5.RejectedReturns.Count == 0 && s.Sync.Returns.ContainsKey("r18"), "same return applies once its sale is recorded");
 
         PrepTests();
+        QtyTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

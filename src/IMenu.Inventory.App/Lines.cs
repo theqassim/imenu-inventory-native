@@ -21,7 +21,7 @@ namespace IMenu.Inventory.App
         {
             public Grid Host;
             public Picker Pick;
-            public TextBox Qty;
+            public QtyBox Qty;
             public TextBox Loss;
         }
 
@@ -31,7 +31,7 @@ namespace IMenu.Inventory.App
 
             var head = new Grid { Margin = new Thickness(0, 0, 0, 4) };
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
             if (_showLoss) head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             AddHeadCell(head, "الخامة", 0);
@@ -60,12 +60,16 @@ namespace IMenu.Inventory.App
             ui.Pick.SetItems(ItemsProvider != null ? ItemsProvider() : new List<PickerItem>());
             if (line != null && !string.IsNullOrEmpty(line.MaterialId)) ui.Pick.SelectKey(line.MaterialId);
 
-            ui.Qty = F.Input(line != null && line.Qty > 0 ? InvMath.Round(line.Qty).ToString("0.###") : "", true);
+            ui.Qty = new QtyBox();
+            ui.Qty.SetUnit(UnitOf(line == null ? null : line.MaterialId));
+            if (line != null && line.Qty > 0) ui.Qty.Text = InvMath.Round(line.Qty).ToString("0.###");
             ui.Loss = F.Input(line != null && line.LossPct.HasValue ? line.LossPct.Value.ToString("0.##") : "", true);
+
+            ui.Pick.Picked += item => ui.Qty.SetUnit(UnitOf(item == null ? null : item.Key));
 
             var host = new Grid { Margin = new Thickness(0, 0, 0, 6) };
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
+            host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) });
             if (_showLoss) host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(88) });
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
 
@@ -80,7 +84,7 @@ namespace IMenu.Inventory.App
             }
             var del = Icons.With("close", "", false, (a, b) =>
             {
-                if (_uis.Count <= 1) { ui.Pick.SetItems(ItemsProvider != null ? ItemsProvider() : new List<PickerItem>()); ui.Qty.Text = ""; ui.Loss.Text = ""; return; }
+                if (_uis.Count <= 1) { ui.Pick.SetItems(ItemsProvider != null ? ItemsProvider() : new List<PickerItem>()); ui.Qty.Clear(); ui.Loss.Text = ""; return; }
                 _rows.Children.Remove(host);
                 _uis.Remove(ui);
             }, true);
@@ -93,15 +97,21 @@ namespace IMenu.Inventory.App
             _rows.Children.Add(host);
         }
 
+        private static Unit UnitOf(string materialId)
+        {
+            var s = AppState.State;
+            var m = string.IsNullOrEmpty(materialId) ? null : InvMath.Material(s, materialId);
+            return m == null ? null : InvMath.Unit(s, m.UnitId);
+        }
+
         public List<RecipeLine> Read()
         {
             var list = new List<RecipeLine>();
             foreach (var ui in _uis)
             {
                 if (ui.Pick.Selected == null) continue;
-                double q;
-                if (!F.TryNum(ui.Qty, out q) || q <= 0) continue;
-                var line = new RecipeLine { MaterialId = ui.Pick.SelectedKey, Qty = InvMath.Round(q) };
+                if (!ui.Qty.HasValue || ui.Qty.Num <= 0) continue;
+                var line = new RecipeLine { MaterialId = ui.Pick.SelectedKey, Qty = InvMath.Round(ui.Qty.Num) };
                 double lv;
                 if (_showLoss && F.TryNum(ui.Loss, out lv) && lv > 0) line.LossPct = lv;
                 list.Add(line);
