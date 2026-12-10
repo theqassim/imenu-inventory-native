@@ -386,6 +386,34 @@ class T
         Check(Intro.ShouldShow(true, "2026-12-11", new DateTime(2026, 12, 12, 0, 0, 1)), "intro: a new day shows again at midnight");
     }
 
+    static void IntroDismissTests()
+    {
+        var day = new DateTime(2026, 12, 11, 9, 30, 0);
+        var s = new Settings();
+        Check(s.IntroSeenOn == "" && s.IntroEnabled, "intro dismiss: a fresh settings block has the page on and no date");
+        Intro.MarkSeen(s, day);
+        Check(s.IntroSeenOn == "2026-12-11", "intro dismiss: dismissing writes today's date");
+        Check(!Intro.ShouldShow(s.IntroEnabled, s.IntroSeenOn, day), "intro dismiss: after dismissing it stays away the same day");
+        Check(Intro.ShouldShow(s.IntroEnabled, s.IntroSeenOn, day.AddDays(1)), "intro dismiss: it comes back the next day");
+        Check(s.IntroEnabled, "intro dismiss: dismissing leaves the on/off switch alone");
+
+        var off = new Settings { IntroEnabled = false };
+        Intro.MarkSeen(off, day);
+        Check(!off.IntroEnabled && off.IntroSeenOn == "2026-12-11", "intro dismiss: dismissed while switched off, the date is written and it stays off");
+
+        var threw = false;
+        try { Intro.MarkSeen(null, day); } catch { threw = true; }
+        Check(!threw, "intro dismiss: a missing settings block cannot throw, so the page still closes");
+
+        var looksAtWindows = typeof(Intro).Assembly.GetReferencedAssemblies()
+            .Any(a => a.Name != null && a.Name.StartsWith("Presentation", StringComparison.Ordinal));
+        Check(!looksAtWindows, "intro dismiss: the date rule carries no window code, so it cannot close the app");
+
+        var methods = typeof(Intro).GetMethods().Where(m => m.DeclaringType == typeof(Intro)).ToList();
+        Check(methods.Count >= 3 && methods.All(m => m.ReturnType == typeof(void) || m.ReturnType == typeof(bool) || m.ReturnType == typeof(string)),
+              "intro dismiss: the dismissal is a plain data call, it returns nothing that owns a window");
+    }
+
     static void BundleTests()
     {
         var self = typeof(T).Assembly;
@@ -455,6 +483,7 @@ class T
 
         PaletteTests();
         IntroTests();
+        IntroDismissTests();
         FilterTests();
         SummaryTests();
         PrepTests();

@@ -14,5 +14,16 @@ namespace IMenu.Inventory.Core
 
         public static bool ShouldShow(bool enabled, string seenOn, DateTime now)
             => enabled && !string.Equals(seenOn, DayKey(now), StringComparison.Ordinal);
+
+        /// <summary>
+        /// Records that the page was seen: it writes the date and nothing else. It deliberately knows
+        /// nothing about windows, so dismissing can never close one, and a settings block that is
+        /// missing is not an error - the page still closes.
+        /// </summary>
+        public static void MarkSeen(Settings settings, DateTime now)
+        {
+            if (settings == null) return;
+            settings.IntroSeenOn = DayKey(now);
+        }
     }
 }

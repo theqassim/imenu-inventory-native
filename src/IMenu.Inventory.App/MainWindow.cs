@@ -19,6 +19,8 @@ namespace IMenu.Inventory.App
         private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, string[]> _navInfo = new Dictionary<string, string[]>();
         private string _route = "dashboard";
+        /// <summary>The screen on show right now, so a last-resort handler knows what it was looking at.</summary>
+        public string Route { get { return _route; } }
         private readonly TextBlock _flash = Ui.T("", 12, Ui.BrAcc);
         private readonly Border _flashBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
         private readonly TextBlock _err = Ui.T("", 12, Ui.BrBad);
@@ -114,7 +116,7 @@ namespace IMenu.Inventory.App
         {
             try
             {
-                AppState.State.Settings.IntroSeenOn = Intro.DayKey(DateTime.Now);
+                Intro.MarkSeen(AppState.State.Settings, DateTime.Now);
                 AppState.Save();
             }
             catch (Exception ex) { CrashLog.Write("intro seen", ex); }

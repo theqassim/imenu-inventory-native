@@ -324,6 +324,19 @@ namespace IMenu.Inventory.App
         // ================================================================== motion
         private void Entrance()
         {
+            try { EntranceCore(); }
+            catch (Exception ex)
+            {
+                // never leave the page invisible because a fade could not start
+                CrashLog.Write("intro entrance", ex);
+                foreach (var el in new FrameworkElement[] { _artHost, _eyebrowRow, _headline, _line1, _line2, _buttons, _steps })
+                    if (el != null) el.Opacity = 1;
+                try { foreach (var dot in _dots) dot.Width = 6; _dots[_index].Width = 26; } catch { }
+            }
+        }
+
+        private void EntranceCore()
+        {
             _entranceDone = true;
             _anim++;
             var token = _anim;
@@ -360,18 +373,56 @@ namespace IMenu.Inventory.App
         public void Next()
         {
             if (_index >= Slides.Length - 1) { Finish(); return; }
-            Go(_index + 1);
+            Step(1);
         }
 
         public void Prev()
         {
-            if (_index <= 0) return;
-            Go(_index - 1);
+            if (_index > 0) Step(-1);
         }
 
+        /// <summary>
+        /// One slide forward or back. If the animated change cannot run for any reason, the slide is
+        /// still put on screen plainly: a page that cannot animate must never be a page that cannot move.
+        /// </summary>
+        private void Step(int delta)
+        {
+            var target = Math.Max(0, Math.Min(Slides.Length - 1, _index + delta));
+            try { Go(target); }
+            catch (Exception ex)
+            {
+                CrashLog.Write("intro slide change", ex);
+                try { _index = target; Fill(target); }
+                catch (Exception ex2) { CrashLog.Write("intro slide change (plain)", ex2); }
+            }
+        }
+
+        /// <summary>
+        /// Closes the page. The work is handed to the dispatcher so the click finishes first and the page
+        /// is removed from the window with nothing of it still on the stack, and every failure is caught
+        /// here: dismissing must never be able to end the program.
+        /// </summary>
         public void Finish()
         {
-            if (_onDone != null) _onDone();
+            var done = _onDone;
+            if (done == null) return;
+            var d = _root != null ? _root.Dispatcher : null;
+            if (d == null) { Run(done); return; }
+            try
+            {
+                d.BeginInvoke(new Action(() => Run(done)), System.Windows.Threading.DispatcherPriority.Background);
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("intro dismiss (queue)", ex);
+                Run(done);
+            }
+        }
+
+        private static void Run(Action done)
+        {
+            try { done(); }
+            catch (Exception ex) { CrashLog.Write("intro dismiss", ex); }
         }
 
         /// <summary>One slide change. A second click retargets from whatever is on screen right now.</summary>
