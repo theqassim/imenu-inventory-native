@@ -115,17 +115,13 @@ namespace IMenu.Inventory.App
 
             outer.Child = stack;
 
+            // depth from a border, not a blur: a 30px shadow is software-rendered on every repaint
             var shade = new Border
             {
                 Background = Ui.BrPanel,
                 CornerRadius = new CornerRadius(16),
-                Effect = new System.Windows.Media.Effects.DropShadowEffect
-                {
-                    BlurRadius = 30,
-                    ShadowDepth = 0,
-                    Opacity = 0.55,
-                    Color = Colors.Black
-                }
+                BorderBrush = Ui.BrHeadLine,
+                BorderThickness = new Thickness(1)
             };
             var root = new Grid { Margin = new Thickness(18) };
             root.Children.Add(shade);
@@ -133,7 +129,6 @@ namespace IMenu.Inventory.App
             Content = root;
 
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { Ok = false; Close(); } };
-            Loaded += (s, e) => Anim.FadeSlide(outer, 0, 10, 200);
         }
 
         private static string IconFor(string title)

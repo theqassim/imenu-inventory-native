@@ -29,6 +29,7 @@ namespace IMenu.Inventory.App
         private readonly Button _maxBtn;
         private readonly ScrollViewer _scroll;
         private ScrollViewer _sideScroll;
+        private SmoothScroll _sideSmooth;
 
         public MainWindow()
         {
@@ -41,6 +42,9 @@ namespace IMenu.Inventory.App
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.CanResize;
             WindowState = WindowState.Maximized;
+            // software rendering on Windows 7: whole-pixel layout keeps text from being re-rasterised
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
             FontFamily = Ui.Font;
             WindowChrome.SetWindowChrome(this, new WindowChrome
             {
@@ -320,6 +324,11 @@ namespace IMenu.Inventory.App
                 Content = sideStack
             };
             ScrollViewer.SetPanningMode(_sideScroll, PanningMode.VerticalOnly);
+            _sideSmooth = new SmoothScroll(_sideScroll);
+            _sideScroll.PreviewMouseWheel += (a, e) =>
+            {
+                if (_sideSmooth.Wheel(e.Delta)) e.Handled = true;
+            };
             side.Child = _sideScroll;
             root.Children.Add(side);
 
@@ -462,7 +471,6 @@ namespace IMenu.Inventory.App
             _err.Text = AppState.Error ?? "";
             _errBox.Visibility = string.IsNullOrEmpty(AppState.Error) ? Visibility.Collapsed : Visibility.Visible;
             _host.Content = view;
-            Anim.FadeSlide(view, 0, 12, 260);
             RefreshChip();
             AppState.Save();
         }

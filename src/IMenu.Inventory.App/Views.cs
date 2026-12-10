@@ -187,11 +187,10 @@ namespace IMenu.Inventory.App
             var v = Ui.T("", 24, accent ?? Ui.BrTxt, true);
             v.Margin = new Thickness(0, 6, 0, 2);
             stack.Children.Add(v);
-            Anim.CountUp(v, value, fmt);
+            v.Text = fmt(value);
             stack.Children.Add(Ui.T(foot, 11, footColor ?? Ui.BrDim));
             var card = Ui.Card(stack);
             card.Margin = new Thickness(0, 0, 0, 0);
-            Anim.FadeSlide(card, delay);
             return card;
         }
 
@@ -255,7 +254,6 @@ namespace IMenu.Inventory.App
             var plot = new Grid { Height = 150, FlowDirection = FlowDirection.LeftToRight };
             plot.Children.Add(area);
             plot.Children.Add(stroke);
-            Anim.GrowX(plot, 100, 900);
             chart.Children.Add(plot);
             var labels = new UniformGrid { Columns = 7, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 6, 0, 0) };
             for (int i = 0; i < 7; i++)
@@ -267,7 +265,6 @@ namespace IMenu.Inventory.App
             chart.Children.Add(labels);
             var chartCard = Ui.Card(chart);
             chartCard.Margin = new Thickness(0, 0, 12, 0);
-            Anim.FadeSlide(chartCard, 220);
             mid.Children.Add(chartCard);
 
             var top = new StackPanel();
@@ -296,7 +293,6 @@ namespace IMenu.Inventory.App
                 wrap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.02, c.val / topMax), GridUnitType.Star) });
                 wrap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, 1 - c.val / topMax), GridUnitType.Star) });
                 wrap.Children.Add(fill);
-                Anim.GrowX(fill, 250 + bi * 80, 700);
                 track.Children.Add(wrap);
                 Grid.SetColumn(track, 1);
                 row.Children.Add(track);
@@ -308,7 +304,6 @@ namespace IMenu.Inventory.App
             }
             var topCard = Ui.Card(top);
             Grid.SetColumn(topCard, 1);
-            Anim.FadeSlide(topCard, 280);
             mid.Children.Add(topCard);
             root.Children.Add(mid);
 
@@ -331,7 +326,6 @@ namespace IMenu.Inventory.App
             if (shifts.Count == 0) shiftStack.Children.Add(Ui.T("لسه مفيش وردية اتقفلت وجت من الكاشير", 13, Ui.BrMute));
             else shiftStack.Children.Add(sg);
             var shiftCard = Ui.Card(shiftStack);
-            Anim.FadeSlide(shiftCard, 340);
             root.Children.Add(shiftCard);
 
             // stores + alerts
@@ -341,7 +335,6 @@ namespace IMenu.Inventory.App
             stores.Children.Add(Line("قيمة مخزن المصنع", InvMath.Money(s, d.FactoryValue)));
             stores.Children.Add(Line("قيمة مخزن المطعم", InvMath.Money(s, d.RestaurantValue)));
             var sc = Ui.Card(stores); sc.Margin = new Thickness(0, 0, 12, 0);
-            Anim.FadeSlide(sc, 400);
             low.Children.Add(sc);
             var alerts = new StackPanel();
             alerts.Children.Add(Ui.T("تنبيهات", 14, Ui.BrTxt, true));
@@ -353,7 +346,6 @@ namespace IMenu.Inventory.App
             if (d.NoRecipe.Count > 0)
                 alerts.Children.Add(Line(d.NoRecipe.Count + " منتج من غير وصفة", "مش بيسحب خامات", Ui.BrBad));
             var ac = Ui.Card(alerts);
-            Anim.FadeSlide(ac, 460);
             low.Children.Add(ac);
             root.Children.Add(low);
 
@@ -992,11 +984,6 @@ namespace IMenu.Inventory.App
             if (state == "low")
             {
                 var dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Ui.BrRed, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
-                dot.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, 0.3, TimeSpan.FromMilliseconds(800))
-                {
-                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-                });
                 nameRow.Children.Add(dot);
             }
             var nameText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -1112,18 +1099,10 @@ namespace IMenu.Inventory.App
             var fill = new Border
             {
                 Height = 6, Width = Math.Max(2, 80 * pct), CornerRadius = new CornerRadius(3),
-                Background = Ui.BarFill(state), HorizontalAlignment = HorizontalAlignment.Right,
-                RenderTransformOrigin = new Point(1, 0.5),
-                RenderTransform = new ScaleTransform(1, 1)
+                Background = Ui.BarFill(state), HorizontalAlignment = HorizontalAlignment.Right
             };
-            fill.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(400)));
             Canvas.SetTop(fill, 3);
             Canvas.SetLeft(fill, 0);
-            var scale = (ScaleTransform)fill.RenderTransform;
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(800))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
             canvas.Children.Add(fill);
 
             if (m.Alert > 0)
