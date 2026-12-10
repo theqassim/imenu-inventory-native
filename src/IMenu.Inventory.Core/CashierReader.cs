@@ -51,13 +51,6 @@ namespace IMenu.Inventory.Core
         }
 
         /// <summary>
-        /// Where the one-file build records the native driver it unpacked (see App\Bundle.cs). Kept as a
-        /// constant so both sides agree on the name; a constant is compiled in, so reading it here never
-        /// needs the app assembly loaded.
-        /// </summary>
-        public const string InteropDataKey = "IMenuInventory.SQLiteInterop";
-
-        /// <summary>
         /// On .NET Framework the native half of the driver, SQLite.Interop.dll, has to sit in x86\ or x64\
         /// beside the exe. Returns null when it is where the loader looks (or when the runtime sorts it out
         /// itself, as on .NET 8), else a plain Arabic sentence naming the file.
@@ -67,9 +60,6 @@ namespace IMenu.Inventory.Core
 #if NETFRAMEWORK
             try
             {
-                // the one-file build unpacks it to app-data and points the provider there instead
-                var bundled = AppDomain.CurrentDomain.GetData(InteropDataKey) as string;
-                if (!string.IsNullOrEmpty(bundled) && File.Exists(bundled)) return null;
                 var dir = AppDomain.CurrentDomain.BaseDirectory;
                 if (File.Exists(Path.Combine(dir, "SQLite.Interop.dll"))) return null;
                 var arch = Environment.Is64BitProcess ? "x64" : "x86";

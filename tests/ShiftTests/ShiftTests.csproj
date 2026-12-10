@@ -1,18 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><Nullable>disable</Nullable><LangVersion>9.0</LangVersion></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/IMenu.Inventory.Core/IMenu.Inventory.Core.csproj" /></ItemGroup>
-  <!--
-    The one-file build's loading code (App\Bundle.cs) is compiled into the suite so its payload
-    reading, unpacking and library resolution are exercised here rather than only on his machine.
-    The probe payload is a real assembly that exists nowhere on disk by that name, plus a known text file.
-  -->
-  <ItemGroup>
-    <Compile Include="../../src/IMenu.Inventory.App/Bundle.cs" Link="Bundle.cs" />
-    <EmbeddedResource Include="payload-probe.txt" LogicalName="bundle.payload-probe.txt" />
-  </ItemGroup>
-  <Target Name="EmbedProbeAssembly" AfterTargets="ResolveReferences">
-    <ItemGroup>
-      <EmbeddedResource Include="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'System.Data.SQLite'" LogicalName="bundle.Probe.Payload.dll" />
-    </ItemGroup>
-  </Target>
 </Project>

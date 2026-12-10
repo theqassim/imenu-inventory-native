@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using IMenu.Inventory.Core;
 
@@ -371,43 +370,19 @@ class T
         Check(StockSummary.LowText(empty) == "0", "summary: an empty shop still shows a count of zero");
     }
 
-    static void BundleTests()
+    static void IntroTests()
     {
-        var self = typeof(T).Assembly;
-        Check(IMenu.Inventory.App.Bundle.Initialized, "bundle: the loader ran before Main");
-        Check(IMenu.Inventory.App.Bundle.HasPayload(self), "bundle: the payload is found in the assembly");
-        Check(!IMenu.Inventory.App.Bundle.HasPayload(typeof(object).Assembly), "bundle: a plain assembly reports no payload");
-        Check(IMenu.Inventory.App.Bundle.ResourceNameFor("System.Data.SQLite") == "bundle.System.Data.SQLite.dll", "bundle: a library's resource name");
-        Check(IMenu.Inventory.App.Bundle.InteropResourceName(false) == "bundle.native.x86.SQLite.Interop.dll", "bundle: the 32-bit driver's resource name");
-        Check(IMenu.Inventory.App.Bundle.InteropResourceName(true) == "bundle.native.x64.SQLite.Interop.dll", "bundle: the 64-bit driver's resource name");
-
-        var probe = IMenu.Inventory.App.Bundle.Read(self, "bundle.payload-probe.txt");
-        Check(probe != null && System.Text.Encoding.UTF8.GetString(probe) == "one-file build probe\n", "bundle: a payload reads back byte for byte");
-        Check(IMenu.Inventory.App.Bundle.Read(self, "bundle.not-there.txt") == null, "bundle: a missing payload reads as null");
-
-        var dir = Path.Combine(Path.GetTempPath(), "imenu-bundle-test-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var target = Path.Combine(Path.Combine(dir, "x86"), "SQLite.Interop.dll");
-            IMenu.Inventory.App.Bundle.WriteIfNeeded(target, probe);
-            Check(File.Exists(target) && File.ReadAllBytes(target).SequenceEqual(probe), "bundle: the driver is unpacked to app-data");
-            var stamp = File.GetLastWriteTimeUtc(target);
-            IMenu.Inventory.App.Bundle.WriteIfNeeded(target, probe);
-            Check(File.GetLastWriteTimeUtc(target) == stamp, "bundle: an intact file is left alone on the next run");
-            File.WriteAllText(target, "short");
-            IMenu.Inventory.App.Bundle.WriteIfNeeded(target, probe);
-            Check(File.ReadAllBytes(target).SequenceEqual(probe), "bundle: a damaged file is replaced");
-            var a = IMenu.Inventory.App.Bundle.PayloadDirectory(probe);
-            var b = IMenu.Inventory.App.Bundle.PayloadDirectory(probe);
-            var c = IMenu.Inventory.App.Bundle.PayloadDirectory(new byte[] { 1, 2, 3 });
-            Check(a == b && a != c, "bundle: the unpack folder follows the content, not the run");
-        }
-        finally { try { Directory.Delete(dir, true); } catch { } }
-
-        var loaded = IMenu.Inventory.App.Bundle.Resolve(null, new ResolveEventArgs("Probe.Payload"));
-        Check(loaded != null && loaded.GetName().Name == "System.Data.SQLite" && loaded.Location == "",
-              "bundle: a library the runtime asks for is served from the exe's memory");
-        Check(IMenu.Inventory.App.Bundle.Resolve(null, new ResolveEventArgs("No.Such.Library")) == null, "bundle: an unknown library is not invented");
+        var day = new DateTime(2026, 12, 11, 9, 30, 0);
+        Check(Intro.ShouldShow(true, "", day), "intro: enabled and never seen shows");
+        Check(!Intro.ShouldShow(true, "2026-12-11", day), "intro: enabled and already seen today hides");
+        Check(Intro.ShouldShow(true, "2026-12-10", day), "intro: seen yesterday shows again");
+        Check(!Intro.ShouldShow(false, "", day), "intro: switched off never shows");
+        Check(!Intro.ShouldShow(false, "2026-12-10", day), "intro: switched off hides even after days away");
+        Check(Intro.DayKey(day) == "2026-12-11", "intro: the day key is invariant yyyy-MM-dd");
+        Check(Intro.DayKey(new DateTime(2026, 1, 2, 23, 59, 59)) == "2026-01-02", "intro: the day key pads month and day");
+        Check(Intro.ShouldShow(true, "2026-12-11 ", day), "intro: a trailing space is a different key, so it shows (never silently skipped)");
+        Check(!Intro.ShouldShow(true, "2026-12-11", new DateTime(2026, 12, 11, 23, 59, 0)), "intro: still the same day at the last minute");
+        Check(Intro.ShouldShow(true, "2026-12-11", new DateTime(2026, 12, 12, 0, 0, 1)), "intro: a new day shows again at midnight");
     }
 
     static void Main()
@@ -439,6 +414,7 @@ class T
         Check(r5.RejectedReturns.Count == 0 && s.Sync.Returns.ContainsKey("r18"), "same return applies once its sale is recorded");
 
         PaletteTests();
+        IntroTests();
         FilterTests();
         SummaryTests();
         PrepTests();
@@ -446,7 +422,6 @@ class T
         StocktakeTests();
         PrepScreenRuleTests();
         SearchTests();
-        BundleTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

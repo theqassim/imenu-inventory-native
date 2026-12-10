@@ -30,6 +30,8 @@ namespace IMenu.Inventory.App
         private readonly ScrollViewer _scroll;
         private ScrollViewer _sideScroll;
         private SmoothScroll _sideSmooth;
+        private IntroView _intro;
+        private Grid _header;
 
         public MainWindow()
         {
@@ -69,7 +71,53 @@ namespace IMenu.Inventory.App
                 if (src != null) src.AddHook(WndProc);
             };
             StateChanged += (s, e) => UpdateMaxIcon();
-            Navigate("dashboard");
+            // The welcome page has no header of its own and is laid out from the live page size, so it
+            // follows a resize and a maximise without being rebuilt.
+            SizeChanged += (s, e) =>
+            {
+                if (_route != "intro" || _intro == null) return;
+                try { _intro.ApplyLayout(_scroll.ActualWidth, _scroll.ActualHeight); } catch (Exception ex) { CrashLog.Write("intro layout", ex); }
+            };
+            PreviewKeyDown += (s, e) =>
+            {
+                if (_route != "intro" || _intro == null) return;
+                // RTL window: the physical left arrow is "forward", which is what the mockup shows.
+                if (e.Key == Key.Escape) { Navigate("dashboard"); e.Handled = true; }
+                else if (e.Key == Key.Left) { _intro.Next(); e.Handled = true; }
+                else if (e.Key == Key.Right) { _intro.Prev(); e.Handled = true; }
+            };
+            StartRoute();
+        }
+
+        /// <summary>
+        /// Picks the first screen. A settings block that will not read, or a clock that will not parse,
+        /// must never leave him staring at nothing: the page shows once and the app carries on.
+        /// </summary>
+        private void StartRoute()
+        {
+            var route = "dashboard";
+            try
+            {
+                var st = AppState.State.Settings;
+                if (Intro.ShouldShow(st.IntroEnabled, st.IntroSeenOn, DateTime.Now)) route = "intro";
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("intro decision", ex);
+                route = "intro";
+            }
+            Navigate(route);
+        }
+
+        /// <summary>Records that today's welcome page was seen. Failure here is not worth a crash.</summary>
+        private void MarkIntroSeen()
+        {
+            try
+            {
+                AppState.State.Settings.IntroSeenOn = Intro.DayKey(DateTime.Now);
+                AppState.Save();
+            }
+            catch (Exception ex) { CrashLog.Write("intro seen", ex); }
         }
 
         // ---------------------------------------------------------------- window frame
@@ -235,6 +283,12 @@ namespace IMenu.Inventory.App
             _flashBox.BorderBrush = Ui.BrAcc2;
             _errBox.Background = Ui.BrPanel2;
             _errBox.BorderBrush = Ui.BrBad;
+            if (_intro != null)
+            {
+                // The art is drawn with alpha washes mixed from the palette at build time, so it is the one
+                // thing the shared brushes cannot recolour on their own: redraw it in the new colours.
+                try { _intro.Repaint(); } catch (Exception ex) { CrashLog.Write("intro repaint", ex); }
+            }
             if (_themeLabel != null) _themeLabel.Text = Theme.Dark ? "فاتح" : "داكن";
             if (_themeIcon != null) _themeIcon.Content = Icons.Icon(Theme.Dark ? "sun" : "moon", 13, Ui.BrDim, 1.6);
         }
@@ -335,14 +389,14 @@ namespace IMenu.Inventory.App
             var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            var header = new Grid { Margin = new Thickness(32, 24, 32, 4) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _header = new Grid { Margin = new Thickness(32, 24, 32, 4) };
+            _header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var sync = Ui.T(LastSyncText(), 13, Ui.Role("last sync line"));
             sync.VerticalAlignment = VerticalAlignment.Bottom;
             sync.Margin = new Thickness(0, 0, 0, 4);
             Grid.SetColumn(sync, 1);
-            header.Children.Add(sync);
+            _header.Children.Add(sync);
             var titles = new StackPanel();
             titles.Children.Add(_title);
             titles.Children.Add(_sub);
@@ -362,8 +416,8 @@ namespace IMenu.Inventory.App
                 _errBox.Background = Ui.BrPanel2; _errBox.BorderBrush = Ui.BrBad; _errBox.BorderThickness = new Thickness(1); _errBox.Child = eg;
                 titles.Children.Add(_errBox);
             }
-            header.Children.Add(titles);
-            main.Children.Add(header);
+            _header.Children.Add(titles);
+            main.Children.Add(_header);
             Grid.SetRow(_scroll, 1);
             main.Children.Add(_scroll);
             Grid.SetColumn(main, 1);
@@ -444,12 +498,17 @@ namespace IMenu.Inventory.App
 
         public void Navigate(string route)
         {
+            // Leaving the welcome page is what counts as seeing it: تخطي, ابدأ, Esc and any sidebar click
+            // all come through here, so a page closed half way never returns the same day.
+            if (_route == "intro" && route != "intro") MarkIntroSeen();
             _route = route;
+            _intro = null;
             foreach (var kv in _navButtons) PaintNav(kv.Key, kv.Key == route);
             string title, sub;
             UIElement view;
             switch (route)
             {
+                case "intro": title = ""; sub = ""; _intro = new IntroView(this, () => Navigate("dashboard")); view = _intro.Build(); break;
                 case "count": title = "الجرد اليومي"; sub = "الفعلي اللي بتكتبه، والفرق عجز أو زيادة"; view = new DailyCountView(this).Build(); break;
                 case "monthly": title = "الجرد الشهري"; sub = "إقفال الشهر والرصيد الافتتاحي للشهر الجديد"; view = new MonthlyView(this).Build(); break;
                 case "sales": title = "المبيعات والاستهلاك"; sub = "الأوردرات الواردة من الكاشير بالوردية والاستهلاك المحسوب منها"; view = new SalesView(this).Build(); break;
@@ -471,6 +530,16 @@ namespace IMenu.Inventory.App
             _err.Text = AppState.Error ?? "";
             _errBox.Visibility = string.IsNullOrEmpty(AppState.Error) ? Visibility.Collapsed : Visibility.Visible;
             _host.Content = view;
+            _header.Visibility = route == "intro" ? Visibility.Collapsed : Visibility.Visible;
+            _scroll.Padding = route == "intro" ? new Thickness(0) : new Thickness(32, 4, 32, 32);
+            if (route == "intro" && _intro != null)
+            {
+                var iv = _intro;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { iv.ApplyLayout(_scroll.ActualWidth, _scroll.ActualHeight); } catch (Exception ex) { CrashLog.Write("intro layout", ex); }
+                }), System.Windows.Threading.DispatcherPriority.Loaded);
+            }
             RefreshChip();
             AppState.Save();
         }

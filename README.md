@@ -16,25 +16,6 @@ That publishes to `dist\IMenuInventory\IMenuInventory.exe`. It needs the .NET SD
 (`winget install Microsoft.DotNet.SDK.8`); Visual Studio is not needed because the project pulls
 `Microsoft.NETFramework.ReferenceAssemblies`.
 
-## One file to send to someone
-
-    .\build-onefile.cmd
-
-That produces `dist\IMenuInventory-OneFile\IMenuInventory-OneFile.exe`: the program, every library it
-uses and the native SQLite driver for 32- and 64-bit Windows, all inside one exe. Send that file on its
-own - no folder, no install, no administrator. On first run it writes the driver it needs to
-`%LOCALAPPDATA%\IMenuInventory\native\` and loads the rest straight out of the exe; `Bundle.cs` is
-what does that, and it does nothing in the folder build.
-
-The one thing it cannot carry is .NET Framework itself. The machine needs .NET Framework 4.8, which
-ships with Windows 10 1903 and later and is on any Windows 7 SP1 that has had Windows Update. Without
-it the program says so in Arabic and stops, instead of dying later with a message nobody can act on.
-
-`build-onefile.cmd` publishes the folder build first, then builds the same project with
-`-p:Bundle=true`, which embeds that folder's files as resources, and then checks the finished exe with
-`tools\BundleCheck` that not one file is missing. `build-windows.cmd` is untouched and is still what
-to use while developing.
-
 ## Where the data lives
 
 `%APPDATA%\IMenuInventory\inventory-data.json`, with a backup every minute in `backups\`

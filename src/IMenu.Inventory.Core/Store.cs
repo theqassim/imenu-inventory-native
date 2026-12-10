@@ -161,6 +161,12 @@ namespace IMenu.Inventory.Core
         public string Theme { get; set; } = "dark";
         public DateTime? LastSyncAt { get; set; }
 
+        /// <summary>The welcome screen: on by default, skipped for the rest of the day once seen.</summary>
+        public bool IntroEnabled { get; set; } = true;
+
+        /// <summary>"yyyy-MM-dd" of the last day the intro was finished or skipped. Empty = never seen.</summary>
+        public string IntroSeenOn { get; set; } = "";
+
         // phone sync (local network first, Bluetooth only when there is no network)
         public bool SyncEnabled { get; set; } = true;
         public string SyncDisplayName { get; set; } = "LAB-PC";

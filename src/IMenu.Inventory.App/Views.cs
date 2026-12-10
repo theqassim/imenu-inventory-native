@@ -1585,6 +1585,37 @@ namespace IMenu.Inventory.App
             stack.Children.Add(row);
             root.Children.Add(Ui.Card(stack));
 
+            var intro = new StackPanel();
+            intro.Children.Add(Ui.T("شاشة الترحيب", 14, Ui.BrTxt, true));
+            var introNote = Ui.T("بتظهر أول مرة تفتح البرنامج في اليوم، وباقي اليوم بتتخطى لوحدها. قفلها من هنا لو مش عايزها خالص.", 12, Ui.BrDim);
+            introNote.Margin = new Thickness(0, 6, 0, 10);
+            intro.Children.Add(introNote);
+            var introRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var introOn = Ui.Btn("مفتوحة", s.Settings.IntroEnabled, (a, b) =>
+            {
+                s.Settings.IntroEnabled = true;
+                AppState.Save();
+                AppState.Flash = "شاشة الترحيب مفتوحة";
+                _win.Refresh();
+            }, true);
+            introRow.Children.Add(introOn);
+            var introOff = Ui.Btn("مقفولة", !s.Settings.IntroEnabled, (a, b) =>
+            {
+                s.Settings.IntroEnabled = false;
+                AppState.Save();
+                AppState.Flash = "شاشة الترحيب مقفولة";
+                _win.Refresh();
+            }, true);
+            introOff.Margin = new Thickness(8, 0, 0, 0);
+            introRow.Children.Add(introOff);
+            var introShow = Ui.Btn("اعرضها دلوقتي", false, (a, b) => _win.Navigate("intro"), true);
+            introShow.Margin = new Thickness(16, 0, 0, 0);
+            introRow.Children.Add(introShow);
+            intro.Children.Add(introRow);
+            var introCard = Ui.Card(intro);
+            introCard.Margin = new Thickness(0, 12, 0, 0);
+            root.Children.Add(introCard);
+
             var sync = new StackPanel();
             sync.Children.Add(Ui.T("استقبال الجرد من الموبايل", 14, Ui.BrTxt, true));
             sync.Children.Add(Ui.T("الحالة: " + SyncService.Status, 12, Ui.BrDim));
