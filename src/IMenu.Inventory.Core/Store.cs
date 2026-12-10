@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace IMenu.Inventory.Core
@@ -119,10 +120,21 @@ namespace IMenu.Inventory.Core
 
     public class CountDay
     {
+        /// <summary>Also the ref its count movements carry, so saving clears only this record.</summary>
+        public string Id { get; set; } = "";
+        public string Date { get; set; } = "";
+        public string StoreKey { get; set; } = "";             // factory | restaurant
+        /// <summary>Closed cashier shifts this count covers. Empty = the whole day, as older records are.</summary>
+        public List<string> ShiftIds { get; set; } = new List<string>();
+        public string ShiftLabel { get; set; } = "";           // "#12 + #13"
+        public string Window { get; set; } = "";               // "08:00 → 22:40"
         public List<CountRow> Lines { get; set; } = new List<CountRow>();
         public CountTotals Totals { get; set; } = new CountTotals();
         public DateTime SavedAt { get; set; } = DateTime.Now;
         public string Note { get; set; } = "";
+
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool WholeDay => ShiftIds == null || ShiftIds.Count == 0;
     }
 
     public class SyncedOrder
@@ -170,6 +182,10 @@ namespace IMenu.Inventory.Core
         public List<ProductRecipe> ProductRecipes { get; set; } = new List<ProductRecipe>();
         public List<Suggestion> Suggestions { get; set; } = new List<Suggestion>();
         public List<Movement> Movements { get; set; } = new List<Movement>();
+        /// <summary>Every saved daily count, one record per shift selection. Empty selection = a whole-day count.</summary>
+        public List<CountDay> CountRecords { get; set; } = new List<CountDay>();
+
+        /// <summary>Where older files kept one count per day per store. Read once by MigrateCounts, then left empty.</summary>
         public Dictionary<string, Dictionary<string, CountDay>> Counts { get; set; } = new Dictionary<string, Dictionary<string, CountDay>>();
         public Dictionary<string, CountDay> MonthCloses { get; set; } = new Dictionary<string, CountDay>();
         public SyncState Sync { get; set; } = new SyncState();
@@ -467,12 +483,23 @@ namespace IMenu.Inventory.Core
         }
 
         public static List<CountRow> StocktakeLines(InventoryState s, StoreKind store, string date)
+            => StocktakeLines(s, store, date, null, null);
+
+        /// <summary>
+        /// One row per active material. No shift selection keeps the whole-day numbers exactly as before.
+        /// With a selection, sales follow their own shift number and every other movement follows the
+        /// clock window of the selected shifts. The opening also carries the adjustments of the other
+        /// counts saved on the same day, so a second count starts from the last physical count.
+        /// </summary>
+        public static List<CountRow> StocktakeLines(InventoryState s, StoreKind store, string date, IList<string> shiftIds, string ignoreCountRef = null)
         {
+            var span = Span(s, shiftIds);
+            var scoped = span.Any;
             var list = new List<CountRow>();
             foreach (var m in s.Materials.Where(x => x.Active))
             {
-                var opening = BalanceBefore(s, m.Id, store, date);
-                var d = NetOn(s, m.Id, store, date);
+                var opening = Round(BalanceBefore(s, m.Id, store, date) + CountedBefore(s, m.Id, store, date, ignoreCountRef));
+                var d = scoped ? NetOnShifts(s, m.Id, store, date, span) : NetOn(s, m.Id, store, date);
                 list.Add(new CountRow
                 {
                     MaterialId = m.Id, Name = m.Name, UnitLabel = UnitLabel(s, m),
@@ -483,14 +510,194 @@ namespace IMenu.Inventory.Core
             return list;
         }
 
+        /// <summary>What the other counts of the same day already moved this material by (a physical count, not a sale).</summary>
+        private static double CountedBefore(InventoryState s, string materialId, StoreKind store, string date, string ignoreRef)
+        {
+            double sum = 0;
+            foreach (var m in s.Movements)
+            {
+                if (m.Kind != "count" || m.MaterialId != materialId || m.Store != store || m.Date != date) continue;
+                if (!string.IsNullOrEmpty(ignoreRef) && m.Ref == ignoreRef) continue;
+                sum += m.Qty;
+            }
+            return Round(sum);
+        }
+
+        /// <summary>Movements that belong to the selected shifts: sales and returns by their shift number, everything else by the clock window.</summary>
+        public static DayNet NetOnShifts(InventoryState s, string materialId, StoreKind store, string date, ShiftSpan span)
+        {
+            var r = new DayNet();
+            foreach (var m in s.Movements)
+            {
+                if (m.MaterialId != materialId || m.Store != store || m.Date != date || m.Kind == "count") continue;
+                bool take;
+                if (m.Kind == "sale" || m.Kind == "saleReturn")
+                    take = !string.IsNullOrEmpty(m.Shift) && span.Numbers.Contains(m.Shift);
+                else
+                    take = span.Timed && m.Ts >= span.From && m.Ts <= span.To;
+                if (!take) continue;
+                if (m.Kind == "waste") { r.Waste += -m.Qty; continue; }
+                if (m.Qty >= 0) r.Ins += m.Qty; else r.Outs += -m.Qty;
+            }
+            r.Ins = Round(r.Ins); r.Outs = Round(r.Outs); r.Waste = Round(r.Waste);
+            return r;
+        }
+
+        /// <summary>The shifts a count covers, with the label and the clock window they share.</summary>
+        public class ShiftSpan
+        {
+            public List<ShiftDay> Shifts = new List<ShiftDay>();
+            public HashSet<string> Numbers = new HashSet<string>();
+            public DateTime From = DateTime.MinValue;
+            public DateTime To = DateTime.MaxValue;
+            /// <summary>True only when every selected shift had readable open and close times.</summary>
+            public bool Timed;
+            public string Label = "";
+            public string Window = "";
+            public bool Any => Shifts.Count > 0;
+        }
+
+        public static DateTime? TimeOf(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var t = text.Trim();
+            DateTime d;
+            if (DateTime.TryParseExact(t, "yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) return d;
+            if (DateTime.TryParseExact(t, "yyyy-MM-ddTHH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) return d;
+            if (DateTime.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) return d;
+            if (DateTime.TryParse(t, out d)) return d;
+            return null;
+        }
+
+        public static ShiftSpan Span(InventoryState s, IEnumerable<string> shiftIds)
+        {
+            var sp = new ShiftSpan();
+            if (s.Shifts == null) return sp;
+            foreach (var id in Normalize(shiftIds))
+            {
+                ShiftDay d;
+                if (!s.Shifts.TryGetValue(id, out d) || d == null) continue;
+                sp.Shifts.Add(d);
+                if (!string.IsNullOrEmpty(d.ShiftNumber)) sp.Numbers.Add(d.ShiftNumber);
+            }
+            sp.Shifts = sp.Shifts.OrderBy(x => string.IsNullOrEmpty(x.OpenedAt) ? "9" : x.OpenedAt, StringComparer.Ordinal).ToList();
+            sp.Label = LabelOf(sp.Shifts);
+            bool anyFrom = false, anyTo = false;
+            foreach (var d in sp.Shifts)
+            {
+                var o = TimeOf(d.OpenedAt);
+                var c = TimeOf(d.ClosedAt);
+                if (o.HasValue) { if (!anyFrom || o.Value < sp.From) sp.From = o.Value; anyFrom = true; }
+                if (c.HasValue) { if (!anyTo || c.Value > sp.To) sp.To = c.Value; anyTo = true; }
+            }
+            sp.Timed = anyFrom && anyTo && sp.Shifts.Count > 0;
+            sp.Window = sp.Timed ? sp.From.ToString("HH:mm") + " → " + sp.To.ToString("HH:mm") : "";
+            return sp;
+        }
+
+        public static string LabelOf(IEnumerable<ShiftDay> shifts)
+        {
+            var parts = new List<string>();
+            foreach (var sh in shifts.Where(x => x != null))
+                parts.Add("#" + (string.IsNullOrEmpty(sh.ShiftNumber) ? sh.ShiftId : sh.ShiftNumber));
+            return string.Join(" + ", parts);
+        }
+
+        /// <summary>Same set of shifts, whatever the order they were picked in.</summary>
+        public static List<string> Normalize(IEnumerable<string> shiftIds)
+            => (shiftIds ?? Enumerable.Empty<string>()).Where(x => !string.IsNullOrEmpty(x)).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+
+        public static bool SameSelection(CountDay c, List<string> want)
+            => Normalize(c == null ? null : c.ShiftIds).SequenceEqual(want);
+
+        /// <summary>Every count saved for that store and day, oldest first. Empty selection records are the whole day.</summary>
+        public static List<CountDay> CountsOn(InventoryState s, StoreKind store, string date)
+        {
+            var list = new List<CountDay>();
+            if (s.CountRecords == null) return list;
+            foreach (var c in s.CountRecords)
+                if (c != null && c.Date == date && c.StoreKey == StoreKey(store)) list.Add(c);
+            return list.OrderBy(c => c.SavedAt).ToList();
+        }
+
+        /// <summary>The day's main count: the whole-day one when it exists, else the newest.</summary>
+        public static CountDay CountOf(InventoryState s, StoreKind store, string date)
+        {
+            var all = CountsOn(s, store, date);
+            if (all.Count == 0) return null;
+            var whole = all.LastOrDefault(c => c.WholeDay);
+            return whole ?? all[all.Count - 1];
+        }
+
+        /// <summary>The record saved for exactly this shift selection, or null.</summary>
+        public static CountDay CountFor(InventoryState s, StoreKind store, string date, IEnumerable<string> shiftIds)
+        {
+            var want = Normalize(shiftIds);
+            foreach (var c in CountsOn(s, store, date))
+                if (SameSelection(c, want)) return c;
+            return null;
+        }
+
+        /// <summary>Moves a file written before shift-scoped counts (one count per day per store) into CountRecords.</summary>
+        public static void MigrateCounts(InventoryState s)
+        {
+            if (s == null) return;
+            if (s.CountRecords == null) s.CountRecords = new List<CountDay>();
+            if (s.Counts == null) { s.Counts = new Dictionary<string, Dictionary<string, CountDay>>(); return; }
+            foreach (var date in s.Counts.Keys.ToList())
+            {
+                var per = s.Counts[date];
+                if (per == null) continue;
+                foreach (var kv in per)
+                {
+                    var c = kv.Value;
+                    if (c == null) continue;
+                    if (s.CountRecords.Any(x => x != null && x.Date == date && x.StoreKey == kv.Key && x.SavedAt == c.SavedAt)) continue;
+                    if (string.IsNullOrEmpty(c.Id)) c.Id = Guid.NewGuid().ToString("N").Substring(0, 10);
+                    c.Date = date;
+                    c.StoreKey = kv.Key;
+                    if (c.ShiftIds == null) c.ShiftIds = new List<string>();
+                    s.CountRecords.Add(c);
+                }
+            }
+            s.Counts = new Dictionary<string, Dictionary<string, CountDay>>();
+        }
+
         public static void ClearCount(InventoryState s, StoreKind store, string date)
             => s.Movements.RemoveAll(m => m.Kind == "count" && m.Store == store && m.Date == date);
 
-        public static CountDay SaveCount(InventoryState s, StoreKind store, string date, Dictionary<string, double?> actuals, string note = "")
+        /// <summary>Clears only the movements one saved count owns.</summary>
+        public static void ClearCountRef(InventoryState s, string refId)
         {
-            var lines = StocktakeLines(s, store, date);
-            ClearCount(s, store, date);
-            var day = new CountDay { Note = note ?? "", SavedAt = DateTime.Now };
+            if (string.IsNullOrEmpty(refId)) return;
+            s.Movements.RemoveAll(m => m.Kind == "count" && m.Ref == refId);
+        }
+
+        public static CountDay SaveCount(InventoryState s, StoreKind store, string date, Dictionary<string, double?> actuals, string note = "")
+            => SaveCount(s, store, date, actuals, null, note);
+
+        /// <summary>
+        /// Saves one count for a day. A shift selection is a record of its own and sits beside the others;
+        /// saving clears only that selection's own movements, never another selection's. Each count
+        /// movement is the gap between the physical number and the expected one, and a later count's
+        /// opening carries the earlier counts of the same day, so two counts of one day cannot double count.
+        /// </summary>
+        public static CountDay SaveCount(InventoryState s, StoreKind store, string date, Dictionary<string, double?> actuals, IList<string> shiftIds, string note = "")
+        {
+            if (s.CountRecords == null) s.CountRecords = new List<CountDay>();
+            var want = Normalize(shiftIds);
+            var existing = CountFor(s, store, date, want);
+            var recordId = existing != null && !string.IsNullOrEmpty(existing.Id) ? existing.Id : Guid.NewGuid().ToString("N").Substring(0, 10);
+
+            ClearCountRef(s, recordId);
+            var lines = StocktakeLines(s, store, date, want, recordId);
+            var span = Span(s, want);
+            var day = new CountDay
+            {
+                Id = recordId, Date = date, StoreKey = StoreKey(store),
+                ShiftIds = want, ShiftLabel = span.Label, Window = span.Window,
+                Note = note ?? "", SavedAt = DateTime.Now
+            };
             foreach (var ln in lines)
             {
                 double? raw = actuals.ContainsKey(ln.MaterialId) ? actuals[ln.MaterialId] : null;
@@ -504,10 +711,13 @@ namespace IMenu.Inventory.Core
                     var value = Round(row.Diff * (m != null ? m.Price : 0));
                     if (row.Diff < 0) day.Totals.Shortage += value; else day.Totals.Surplus += value;
                     day.Totals.Counted++;
+                    // A count movement is the gap between the physical number and the expected one at that
+                    // moment, so counts of the same day chain: each one starts from the previous physical
+                    // number and they never add up to more than the last one said.
                     Push(s, new Movement
                     {
                         Kind = "count", MaterialId = ln.MaterialId, Store = store, Qty = row.Diff, Date = date,
-                        Note = "expected=" + ln.Expected + ";actual=" + row.Actual
+                        Ref = recordId, Note = "expected=" + ln.Expected + ";actual=" + row.Actual
                     });
                 }
                 day.Totals.Items++;
@@ -515,19 +725,12 @@ namespace IMenu.Inventory.Core
             }
             day.Totals.Shortage = Round(day.Totals.Shortage);
             day.Totals.Surplus = Round(day.Totals.Surplus);
-            if (!s.Counts.ContainsKey(date)) s.Counts[date] = new Dictionary<string, CountDay>();
-            s.Counts[date][StoreKey(store)] = day;
+            if (existing != null) s.CountRecords[s.CountRecords.IndexOf(existing)] = day;
+            else s.CountRecords.Add(day);
             return day;
         }
 
         public static string StoreKey(StoreKind store) => store == StoreKind.Factory ? "factory" : "restaurant";
-
-        public static CountDay CountOf(InventoryState s, StoreKind store, string date)
-        {
-            if (!s.Counts.ContainsKey(date)) return null;
-            CountDay day;
-            return s.Counts[date].TryGetValue(StoreKey(store), out day) ? day : null;
-        }
 
         public class MonthClose
         {

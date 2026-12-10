@@ -62,10 +62,12 @@ namespace IMenu.Inventory.App
         }
 
         // ------------------------------------------------------------------ count sheet
-        public static List<UIElement> CountPages(InventoryState s, StoreKind store, string date, bool blank)
+        public static List<UIElement> CountPages(InventoryState s, StoreKind store, string date, bool blank, IList<string> shiftIds = null)
         {
-            var lines = InvMath.StocktakeLines(s, store, date);
-            var saved = InvMath.CountOf(s, store, date);
+            var want = InvMath.Normalize(shiftIds);
+            var span = InvMath.Span(s, want);
+            var saved = InvMath.CountFor(s, store, date, want);
+            var lines = InvMath.StocktakeLines(s, store, date, want, saved == null ? null : saved.Id);
             var rows = new List<string[]>();
             foreach (var l in lines)
             {
@@ -115,14 +117,31 @@ namespace IMenu.Inventory.App
             }
 
             var storeName = store == StoreKind.Factory ? "المصنع" : "المطعم";
-            var title = (blank ? "ورقة جرد فاضية — " : "جرد ") + storeName + " — " + date;
+            var scoped = span.Any && !blank;
+            var title = (blank ? "ورقة جرد فاضية — " : "جرد ") + storeName + " — " + date +
+                        (scoped ? " — ورديات " + span.Label : "");
             var subtitle = blank
                 ? "تُكتب الكميات الفعلية بخط اليد، وتُدخل بعدها في البرنامج"
                 : (saved == null ? "لسه ما اتحفظش جرد في اليوم ده — المتوقع محسوب من الحركات" : "اتحفظ في " + saved.SavedAt.ToString("dd/MM/yyyy HH:mm"));
+            if (scoped)
+                subtitle = "الورديات: " + span.Label + (span.Timed ? " — من " + span.From.ToString("HH:mm") + " لـ " + span.To.ToString("HH:mm") : "") +
+                           " • " + subtitle;
+
+            // the one explicit line about how the non-sale movements were attributed
+            var footNote = scoped
+                ? (span.Timed
+                    ? "المبيعات محسوبة على وردياتها، والحركات غير البيعية (توريد / تحويل / هالك / تحضير) محسوبة بالوقت من " +
+                      span.From.ToString("HH:mm") + " لـ " + span.To.ToString("HH:mm") +
+                      ". أي حركة اتسجلت بره الفترة دي مش داخلة في الجرد ده." +
+                      (span.From.Date != span.To.Date
+                          ? " الوردية دي بتعدي نص الليل، فالأوردرات والحركات اللي بعد 12 بالليل بتتحسب على اليوم اللي بعده."
+                          : "")
+                    : "المبيعات محسوبة على وردياتها، والحركات غير البيعية مش داخلة لأن وقت الورديات مش معروف.")
+                : null;
 
             var headers = new[] { "الخامة", "الوحدة", "افتتاحي", "وارد", "منصرف", "هالك", "المتوقع", "الفعلي", "الفرق", "القيمة" };
             var widths = new[] { 2.2, 0.9, 0.85, 0.8, 0.8, 0.8, 0.9, 0.95, 0.9, 1.0 };
-            return TablePages(title, subtitle, headers, widths, rows, totals, null);
+            return TablePages(title, subtitle, headers, widths, rows, totals, footNote);
         }
 
         // ------------------------------------------------------------------ monthly close
@@ -308,11 +327,21 @@ namespace IMenu.Inventory.App
                 BorderThickness = new Thickness(0, 0.8, 0, 0),
                 Padding = new Thickness(34, 6, 34, 6),
                 Margin = new Thickness(0, 6, 0, 0),
-                Child = T(string.IsNullOrEmpty(footNote) ? "نظام الجرد المرتبط بالكاشير" : footNote, 9.5, InkDim)
+                Child = FootText(footNote)
             };
             Grid.SetRow(foot, 3);
             root.Children.Add(foot);
             return root;
+        }
+
+        /// <summary>The footer line. A note about the shift window is long, so it wraps instead of being cut.</summary>
+        private static TextBlock FootText(string footNote)
+        {
+            if (string.IsNullOrEmpty(footNote)) return T("نظام الجرد المرتبط بالكاشير", 9.5, InkDim);
+            var t = T(footNote, 9.5, InkDim);
+            t.TextWrapping = TextWrapping.Wrap;
+            t.TextTrimming = TextTrimming.None;
+            return t;
         }
 
         // ------------------------------------------------------------------ output

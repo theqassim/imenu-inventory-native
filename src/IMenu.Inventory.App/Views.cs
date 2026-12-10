@@ -79,11 +79,11 @@ namespace IMenu.Inventory.App
             return b;
         }
 
-        public static UIElement PrintCount(MainWindow win, StoreKind store, string date, bool blank)
+        public static UIElement PrintCount(MainWindow win, StoreKind store, string date, bool blank, IList<string> shiftIds = null)
         {
             try
             {
-                var pages = Printing.CountPages(AppState.State, store, date, blank);
+                var pages = Printing.CountPages(AppState.State, store, date, blank, shiftIds);
                 var name = (blank ? "ورقة جرد فاضية - " : "ورقة جرد - ") + date + " - " +
                            (store == StoreKind.Factory ? "المصنع" : "المطعم");
                 var path = Printing.SavePdf(pages, name);
@@ -97,11 +97,11 @@ namespace IMenu.Inventory.App
             return null;
         }
 
-        public static UIElement PrintCountToPrinter(MainWindow win, StoreKind store, string date)
+        public static UIElement PrintCountToPrinter(MainWindow win, StoreKind store, string date, IList<string> shiftIds = null)
         {
             try
             {
-                var pages = Printing.CountPages(AppState.State, store, date, false);
+                var pages = Printing.CountPages(AppState.State, store, date, false, shiftIds);
                 if (Printing.PrintPages(win, pages, "جرد " + date))
                     AppState.Flash = "اتبعت للطابعة";
             }
@@ -332,8 +332,13 @@ namespace IMenu.Inventory.App
     public class DailyCountView
     {
         private readonly MainWindow _win;
-        private StoreKind _store = StoreKind.Restaurant;
-        private string _date = InvMath.Today();
+        // The screen is rebuilt on every refresh, so the store, the day and the chosen shifts live
+        // outside it: they belong to the person counting, not to the control tree.
+        private static StoreKind _store = StoreKind.Restaurant;
+        private static string _date = "";
+        private static List<string> _shifts = new List<string>();
+        /// <summary>What was typed but not saved yet: picking different shifts must not wipe the counted numbers.</summary>
+        private static readonly Dictionary<string, string> _typed = new Dictionary<string, string>();
         private readonly Dictionary<string, TextBox> _inputs = new Dictionary<string, TextBox>();
         private readonly TextBlock _notice = Ui.T("", 12, Ui.BrBad);
 
@@ -342,22 +347,27 @@ namespace IMenu.Inventory.App
         public UIElement Build()
         {
             var s = V.S;
+            var today = InvMath.Today();
+            if (_date != today) { _date = today; _shifts = new List<string>(); _typed.Clear(); }
             var root = new StackPanel();
 
             var bar = V.Bar(
                 Ui.Btn(_store == StoreKind.Restaurant ? "المطعم" : "المصنع", true, (a, b) =>
                 {
                     _store = _store == StoreKind.Restaurant ? StoreKind.Factory : StoreKind.Restaurant;
+                    _shifts = new List<string>();
+                    _typed.Clear();
                     _win.Refresh();
                 }),
                 Icons.With("save", "حفظ الجرد", true, (a, b) => SaveCount()),
+                ShiftButton(s),
                 Icons.With("waste", "تسجيل هالك", false, (a, b) =>
                 {
                     if (Entry.Waste(_win, _store)) _win.Refresh();
                 }),
-                Icons.With("pdf", "طباعة PDF", false, (a, b) => V.PrintCount(_win, _store, _date, false)),
-                Icons.With("print", "طابعة", false, (a, b) => V.PrintCountToPrinter(_win, _store, _date)),
-                Icons.With("edit", "ورقة جرد فاضية", false, (a, b) => V.PrintCount(_win, _store, _date, true)));
+                Icons.With("pdf", "طباعة PDF", false, (a, b) => V.PrintCount(_win, _store, _date, false, _shifts)),
+                Icons.With("print", "طابعة", false, (a, b) => V.PrintCountToPrinter(_win, _store, _date, _shifts)),
+                Icons.With("edit", "ورقة جرد فاضية", false, (a, b) => V.PrintCount(_win, _store, _date, true, _shifts)));
             root.Children.Add(bar);
             root.Children.Add(_notice);
 
@@ -368,8 +378,8 @@ namespace IMenu.Inventory.App
             }
 
             var grid = V.Rows("الخامة", "افتتاحي", "وارد", "منصرف", "هالك", "المتوقع", "الفعلي", "الفرق");
-            var lines = InvMath.StocktakeLines(s, _store, _date);
-            var saved = InvMath.CountOf(s, _store, _date);
+            var saved = InvMath.CountFor(s, _store, _date, _shifts);
+            var lines = InvMath.StocktakeLines(s, _store, _date, _shifts, saved == null ? null : saved.Id);
             int i = 1;
             foreach (var l in lines)
             {
@@ -380,11 +390,14 @@ namespace IMenu.Inventory.App
                     Padding = new Thickness(6, 4, 6, 4), FlowDirection = FlowDirection.LeftToRight
                 };
                 var prior = saved?.Lines.FirstOrDefault(x => x.MaterialId == l.MaterialId);
-                if (prior != null && prior.Actual.HasValue) tb.Text = prior.Actual.Value.ToString("0.###");
+                string typed;
+                if (_typed.TryGetValue(l.MaterialId, out typed) && typed.Trim().Length > 0) tb.Text = typed;
+                else if (prior != null && prior.Actual.HasValue) tb.Text = prior.Actual.Value.ToString("0.###");
                 _inputs[l.MaterialId] = tb;
                 var diffCell = V.Cell("—", Ui.BrMute, true);
                 tb.TextChanged += (a, b) =>
                 {
+                    _typed[l.MaterialId] = tb.Text;
                     double v;
                     if (double.TryParse(tb.Text, out v))
                     {
@@ -406,6 +419,13 @@ namespace IMenu.Inventory.App
             }
             var card = new StackPanel();
             card.Children.Add(Ui.T("جرد " + (_store == StoreKind.Restaurant ? "المطعم" : "المصنع") + " — " + _date, 14, Ui.BrTxt, true));
+            var span = InvMath.Span(s, _shifts);
+            if (span.Any)
+            {
+                var sub = Ui.T(ShiftLine(s, span), 12, Ui.BrDim);
+                sub.Margin = new Thickness(0, 4, 0, 0);
+                card.Children.Add(sub);
+            }
             card.Children.Add(grid);
             root.Children.Add(Ui.Card(card));
 
@@ -470,11 +490,56 @@ namespace IMenu.Inventory.App
                 _notice.Foreground = Ui.BrBad;
                 return;
             }
-            var day = InvMath.SaveCount(V.S, _store, _date, actuals, "");
+            var day = InvMath.SaveCount(V.S, _store, _date, actuals, _shifts, "");
             AppState.Save();
-            AppState.Flash = "اتحفظ الجرد — عجز " + InvMath.Money(V.S, Math.Abs(day.Totals.Shortage)) +
+            _typed.Clear();
+            var span = InvMath.Span(V.S, _shifts);
+            AppState.Flash = "اتحفظ الجرد" + (span.Any ? " على ورديات " + span.Label : "") + " — عجز " +
+                             InvMath.Money(V.S, Math.Abs(day.Totals.Shortage)) +
                              " وزيادة " + InvMath.Money(V.S, day.Totals.Surplus);
             _win.Refresh();
+        }
+
+        /// <summary>The shifts button: "الورديات: #12 + #13", or a plain day when nothing is picked.</summary>
+        private Button ShiftButton(InventoryState s)
+        {
+            var span = InvMath.Span(s, _shifts);
+            var teal = Ui.B(Color.FromRgb(0x9F, 0xE9, 0xD6));
+            var b = Ui.Btn("", false, (a, c) =>
+            {
+                var picked = ShiftPickerDialog.Show(_win, _store, _date, _shifts);
+                if (picked == null) return;
+                _shifts = picked;
+                _win.Refresh();
+            });
+            b.Background = Ui.B(Color.FromArgb(0x1A, 0x2F, 0xBF, 0x9B));
+            b.BorderBrush = Ui.B(Color.FromArgb(0x8C, 0x2F, 0xBF, 0x9B));
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(Icons.Icon("calendar", 15, span.Any ? teal : Ui.BrAcc));
+            var t = Ui.T(span.Any ? "الورديات: " + span.Label : "الورديات: يوم كامل", 13, span.Any ? teal : Ui.BrAcc, true);
+            t.Margin = new Thickness(6, 0, 0, 0);
+            row.Children.Add(t);
+            b.Content = row;
+            return b;
+        }
+
+        /// <summary>"الورديات: #12 من 08:00 لـ 14:58 + #13 من 15:00 لـ 22:40 — 55 أوردر، 7,030 ج.م"</summary>
+        private static string ShiftLine(InventoryState s, InvMath.ShiftSpan span)
+        {
+            var parts = new List<string>();
+            foreach (var sh in span.Shifts)
+            {
+                var o = InvMath.TimeOf(sh.OpenedAt);
+                var c = InvMath.TimeOf(sh.ClosedAt);
+                var num = "#" + (string.IsNullOrEmpty(sh.ShiftNumber) ? sh.ShiftId : sh.ShiftNumber);
+                if (o.HasValue && c.HasValue) parts.Add(num + " من " + o.Value.ToString("HH:mm") + " لـ " + c.Value.ToString("HH:mm"));
+                else parts.Add(num);
+            }
+            var text = "الورديات: " + string.Join(" + ", parts);
+            var orders = span.Shifts.Sum(x => x.OrdersCount);
+            var sales = InvMath.Round2(span.Shifts.Sum(x => x.SalesTotal));
+            if (orders > 0 || sales > 0) text += " — " + orders + " أوردر، " + InvMath.Money(s, sales);
+            return text;
         }
     }
 
@@ -831,20 +896,25 @@ namespace IMenu.Inventory.App
         {
             var s = V.S;
             var root = new StackPanel();
-            var grid = V.Rows("التاريخ", "النوع", "البنود", "عجز", "زيادة", "");
+            var grid = V.Rows("التاريخ", "النوع", "الورديات", "البنود", "عجز", "زيادة", "");
             int i = 1;
-            foreach (var date in s.Counts.Keys.OrderByDescending(x => x))
+            var records = s.CountRecords == null ? new List<CountDay>() : s.CountRecords.Where(x => x != null).ToList();
+            records.Sort((a, b) =>
             {
-                foreach (var kv in s.Counts[date])
-                {
-                    var store = kv.Key == "factory" ? StoreKind.Factory : StoreKind.Restaurant;
-                    var d = date;
-                    V.AddRow(grid, i++, V.Cell(date, null, false, true), V.Cell(store == StoreKind.Factory ? "المصنع" : "المطعم"),
-                        V.Cell(kv.Value.Totals.Counted + " / " + kv.Value.Totals.Items, null, true),
-                        V.Cell(InvMath.FmtNum(Math.Abs(kv.Value.Totals.Shortage)), Ui.BrBad, true),
-                        V.Cell(InvMath.FmtNum(kv.Value.Totals.Surplus), Ui.BrAcc, true),
-                        V.RowButton("pdf", "PDF", (a, b) => V.PrintCount(_win, store, d, false)));
-                }
+                var byDate = string.CompareOrdinal(b.Date, a.Date);
+                return byDate != 0 ? byDate : b.SavedAt.CompareTo(a.SavedAt);
+            });
+            foreach (var rec in records)
+            {
+                var store = rec.StoreKey == "factory" ? StoreKind.Factory : StoreKind.Restaurant;
+                var d = rec.Date;
+                var shifts = InvMath.Normalize(rec.ShiftIds);
+                V.AddRow(grid, i++, V.Cell(d, null, false, true), V.Cell(store == StoreKind.Factory ? "المصنع" : "المطعم"),
+                    V.Cell(shifts.Count == 0 ? "يوم كامل" : rec.ShiftLabel, shifts.Count == 0 ? Ui.BrMute : Ui.BrAcc, false, shifts.Count > 0),
+                    V.Cell(rec.Totals.Counted + " / " + rec.Totals.Items, null, true),
+                    V.Cell(InvMath.FmtNum(Math.Abs(rec.Totals.Shortage)), Ui.BrBad, true),
+                    V.Cell(InvMath.FmtNum(rec.Totals.Surplus), Ui.BrAcc, true),
+                    V.RowButton("pdf", "PDF", (a, b) => V.PrintCount(_win, store, d, false, shifts)));
             }
             var card = new StackPanel();
             card.Children.Add(Ui.T("الأرشيف", 14, Ui.BrTxt, true));

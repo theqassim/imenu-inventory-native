@@ -47,6 +47,7 @@ namespace IMenu.Inventory.App
                     if (s != null)
                     {
                         if (s.Units == null || s.Units.Count == 0) s.Units = InventoryState.DefaultUnits();
+                        InvMath.MigrateCounts(s);
                         return s;
                     }
                 }
@@ -61,7 +62,7 @@ namespace IMenu.Inventory.App
                         try
                         {
                             var s = JsonSerializer.Deserialize<InventoryState>(File.ReadAllText(files[i]), Opts);
-                            if (s != null) return s;
+                            if (s != null) { InvMath.MigrateCounts(s); return s; }
                         }
                         catch { }
                     }

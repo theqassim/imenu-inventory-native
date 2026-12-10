@@ -22,7 +22,7 @@ namespace IMenu.Inventory.App
             sheet.Body.Children.Add(Ui.T("هيتمسح نهائياً من البرنامج", 13, Ui.BrBad, true));
             sheet.Body.Children.Add(new Border { Height = 1, Background = Ui.BrLine, Margin = new Thickness(0, 6, 0, 10) });
 
-            int countDays = s.Counts == null ? 0 : s.Counts.Sum(d => d.Value == null ? 0 : d.Value.Count);
+            int countDays = s.CountRecords == null ? 0 : s.CountRecords.Count;
             sheet.Body.Children.Add(Row("الخامات", s.Materials.Count));
             sheet.Body.Children.Add(Row("المنتجات اللي جاية من الكاشير", s.Products.Count));
             sheet.Body.Children.Add(Row("وصفات التحضير", s.PrepRecipes.Count));

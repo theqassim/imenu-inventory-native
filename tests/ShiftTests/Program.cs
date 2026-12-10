@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using IMenu.Inventory.Core;
 
@@ -69,6 +70,122 @@ class T
         Check(InvMath.PrepCycle(s, "p2", "d", new[] { new RecipeLine { MaterialId = "c", Qty = 2 } }) == null, "d from c is a valid chain");
     }
 
+
+    static ShiftDay Closed(string id, string num, string open, string close)
+    {
+        return new ShiftDay { ShiftId = id, ShiftNumber = num, Cashier = "كاشير " + num, Date = "2026-12-10",
+            OpenedAt = open, ClosedAt = close, OrdersCount = 1, SalesTotal = 100 };
+    }
+
+    static void StocktakeTests()
+    {
+        var s = InventoryState.CreateEmpty();
+        s.Materials.Add(new Material { Id = "meat", Name = "لحمة", UnitId = "u_kg", Price = 100 });
+        s.Materials.Add(new Material { Id = "bread", Name = "عيش", UnitId = "u_pc", Price = 2 });
+        s.Shifts["D-12"] = Closed("D-12", "12", "2026-12-10T08:00:00", "2026-12-10T14:58:00");
+        s.Shifts["D-13"] = Closed("D-13", "13", "2026-12-10T15:00:00", "2026-12-10T22:40:00");
+
+        const string day = "2026-12-10";
+        InvMath.Push(s, new Movement { Kind = "supply", MaterialId = "meat", Store = StoreKind.Restaurant, Qty = 100, Date = "2026-12-09", Ts = new DateTime(2026, 12, 9, 10, 0, 0) });
+        InvMath.Push(s, new Movement { Kind = "sale", MaterialId = "meat", Store = StoreKind.Restaurant, Qty = -10, Date = day, Shift = "12", Ts = new DateTime(2026, 12, 10, 9, 0, 0) });
+        InvMath.Push(s, new Movement { Kind = "sale", MaterialId = "meat", Store = StoreKind.Restaurant, Qty = -4, Date = day, Shift = "13", Ts = new DateTime(2026, 12, 10, 16, 0, 0) });
+        InvMath.Push(s, new Movement { Kind = "waste", MaterialId = "meat", Store = StoreKind.Restaurant, Qty = -1, Date = day, Ts = new DateTime(2026, 12, 10, 12, 0, 0) });
+        InvMath.Push(s, new Movement { Kind = "waste", MaterialId = "meat", Store = StoreKind.Restaurant, Qty = -2, Date = day, Ts = new DateTime(2026, 12, 10, 23, 10, 0) });
+        InvMath.Push(s, new Movement { Kind = "sale", MaterialId = "bread", Store = StoreKind.Restaurant, Qty = -30, Date = day, Shift = "12", Ts = new DateTime(2026, 12, 10, 9, 30, 0) });
+
+        CountRow Row(List<CountRow> lines, string id) => lines.First(x => x.MaterialId == id);
+
+        var whole = InvMath.StocktakeLines(s, StoreKind.Restaurant, day);
+        Check(Row(whole, "meat").Opening == 100 && Row(whole, "meat").Outs == 14 && Row(whole, "meat").Waste == 3 && Row(whole, "meat").Expected == 83,
+            "whole day: no selection keeps the numbers exactly as before");
+
+        var l12 = InvMath.StocktakeLines(s, StoreKind.Restaurant, day, new[] { "D-12" });
+        Check(Row(l12, "meat").Outs == 10 && Row(l12, "meat").Waste == 1 && Row(l12, "meat").Expected == 89,
+            "shift 12: sales by its own number, the 12:00 waste falls in its window");
+        Check(Row(l12, "bread").Outs == 30, "shift 12: the other material's sale follows the same shift");
+
+        var l13 = InvMath.StocktakeLines(s, StoreKind.Restaurant, day, new[] { "D-13" });
+        Check(Row(l13, "meat").Outs == 4 && Row(l13, "meat").Waste == 0 && Row(l13, "meat").Expected == 96,
+            "shift 13: the other shift's waste and sales stay out");
+
+        var both = InvMath.StocktakeLines(s, StoreKind.Restaurant, day, new[] { "D-12", "D-13" });
+        Check(Row(both, "meat").Outs == 14 && Row(both, "meat").Waste == 1 && Row(both, "meat").Expected == 85,
+            "two shifts: window from the first open to the last close, the 23:10 waste stays out");
+
+        // save two counts on the same day, each on its own shift
+        var a = InvMath.SaveCount(s, StoreKind.Restaurant, day, new Dictionary<string, double?> { { "meat", 85 } }, new[] { "D-12" }, "");
+        Check(a.ShiftLabel == "#12" && a.Window == "08:00 → 14:58", "record names its shift and its window");
+        Check(Math.Abs(a.Totals.Shortage) == 400, "shift 12 shortage is valued at 4 كجم x 100");
+        var b = InvMath.SaveCount(s, StoreKind.Restaurant, day, new Dictionary<string, double?> { { "meat", 92 } }, new[] { "D-13" }, "");
+        Check(InvMath.CountsOn(s, StoreKind.Restaurant, day).Count == 2, "a second count on the same day sits beside the first");
+        Check(a.Id != b.Id, "each selection is its own record");
+        Check(InvMath.CountFor(s, StoreKind.Restaurant, day, new[] { "D-12" }).Id == a.Id, "the record is found again by its shift");
+        Check(InvMath.CountOf(s, StoreKind.Restaurant, day).Id == b.Id, "with no whole-day record the day shows the newest count");
+
+        var lb = InvMath.StocktakeLines(s, StoreKind.Restaurant, day, new[] { "D-13" }, b.Id);
+        Check(Row(lb, "meat").Opening == 96 && Row(lb, "meat").Expected == 92,
+            "a second count starts from the first count's physical number (100 - 4, then - 4 sold)");
+        Check(s.Movements.Count(x => x.Kind == "count" && x.MaterialId == "meat") == 2,
+            "each record keeps its own adjustment, none is wiped");
+        Check(s.Movements.Any(x => x.Kind == "count" && x.MaterialId == "meat" && x.Ref == b.Id), "the adjustment belongs to its own record");
+
+        // re-saving the same selection replaces its own record, never adds one
+        var a2 = InvMath.SaveCount(s, StoreKind.Restaurant, day, new Dictionary<string, double?> { { "meat", 86 } }, new[] { "D-12" }, "");
+        Check(a2.Id == a.Id && InvMath.CountsOn(s, StoreKind.Restaurant, day).Count == 2, "saving the same selection again replaces it in place");
+        Check(s.Movements.Count(x => x.Kind == "count" && x.MaterialId == "meat") == 2, "re-saving clears its own old adjustment and leaves the other record alone");
+
+        // a whole-day count is still a record of its own and does not delete the shift ones
+        var w = InvMath.SaveCount(s, StoreKind.Restaurant, day, new Dictionary<string, double?> { { "meat", 83 } }, "");
+        Check(w.WholeDay && w.ShiftLabel == "" && InvMath.CountsOn(s, StoreKind.Restaurant, day).Count == 3, "a whole-day count sits beside the shift counts");
+        Check(InvMath.CountOf(s, StoreKind.Restaurant, day).Id == w.Id, "the whole-day record is the day's main count");
+
+        // the store keeps one balance per material: the newest count, not the sum
+        var bal = InvMath.Balance(s, "meat", StoreKind.Restaurant);
+        Check(Math.Abs(bal - 83) < 1e-6, "after a whole-day count the stock sits on its own physical number");
+        Check(Math.Abs(InvMath.Balance(s, "meat", StoreKind.Restaurant) - 83) < 1e-6 &&
+              Math.Abs(InvMath.Balance(s, "bread", StoreKind.Restaurant) - (-30)) < 1e-6,
+            "chained counts never add up to more than the last one said");
+
+        // a count on the factory is a separate record
+        InvMath.SaveCount(s, StoreKind.Factory, day, new Dictionary<string, double?> { { "meat", 0 } }, new[] { "D-12" }, "");
+        Check(InvMath.CountsOn(s, StoreKind.Restaurant, day).Count == 3 && InvMath.CountsOn(s, StoreKind.Factory, day).Count == 1,
+            "the same shift can be counted in the restaurant and in the factory");
+
+        // an old file (one count per day per store) is moved over untouched
+        var old = InventoryState.CreateEmpty();
+        old.Materials.Add(new Material { Id = "x", Name = "x", UnitId = "u_kg" });
+        old.Counts["2026-12-01"] = new Dictionary<string, CountDay>
+        {
+            { "restaurant", new CountDay { SavedAt = new DateTime(2026, 12, 1, 23, 0, 0), Lines = new List<CountRow> { new CountRow { MaterialId = "x", Expected = 5 } } } }
+        };
+        InvMath.MigrateCounts(old);
+        Check(old.Counts.Count == 0 && old.CountRecords.Count == 1, "old files are read into the new list");
+        Check(old.CountRecords[0].WholeDay && old.CountRecords[0].Date == "2026-12-01" && old.CountRecords[0].StoreKey == "restaurant",
+            "an old record stays a whole-day count on its own day and store");
+        Check(!string.IsNullOrEmpty(old.CountRecords[0].Id), "a migrated record gets an id");
+        InvMath.MigrateCounts(old);
+        Check(old.CountRecords.Count == 1, "migrating twice changes nothing");
+
+        // the real file path: an old file written the way the app writes it, read back and migrated
+        var legacy = InventoryState.CreateEmpty();
+        legacy.Materials.Add(new Material { Id = "x", Name = "x", UnitId = "u_kg" });
+        legacy.Counts["2026-12-02"] = new Dictionary<string, CountDay>
+        {
+            { "factory", new CountDay { SavedAt = new DateTime(2026, 12, 2, 22, 0, 0),
+                Totals = new CountTotals { Counted = 1, Items = 1, Shortage = -50 },
+                Lines = new List<CountRow> { new CountRow { MaterialId = "x", Name = "x", Expected = 5, Actual = 4, Diff = -1, Counted = true } } } }
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(legacy, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        var back = System.Text.Json.JsonSerializer.Deserialize<InventoryState>(json);
+        InvMath.MigrateCounts(back);
+        Check(back.CountRecords.Count == 1 && back.CountRecords[0].Totals.Counted == 1 && back.CountRecords[0].Lines[0].Diff == -1,
+            "an old data file round-trips into the new records with its numbers intact");
+        Check(back.Counts.Count == 0, "the old container is left empty so nothing is written twice");
+        var again = System.Text.Json.JsonSerializer.Deserialize<InventoryState>(System.Text.Json.JsonSerializer.Serialize(back));
+        InvMath.MigrateCounts(again);
+        Check(again.CountRecords.Count == 1 && again.CountRecords[0].Id == back.CountRecords[0].Id, "the new file reloads as one record, same id");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -99,6 +216,7 @@ class T
 
         PrepTests();
         QtyTests();
+        StocktakeTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }
