@@ -324,6 +324,49 @@ namespace IMenu.Inventory.Core
 
         public class PrepResult { public bool Ok; public string Error; public List<string> Short = new List<string>(); }
 
+        /// <summary>What one input line takes from the store for a run: qty x factor x (1 + loss%), loss from the line, else the material.</summary>
+        public static double PrepNeed(InventoryState s, RecipeLine inp, double factor)
+        {
+            var m = Material(s, inp.MaterialId);
+            return Round(inp.Qty * factor * (1 + LossOf(m, inp) / 100.0));
+        }
+
+        /// <summary>Returns the chain (Arabic names) if saving this recipe would make a material depend on itself, else null.</summary>
+        public static string PrepCycle(InventoryState s, string recipeId, string outputId, IEnumerable<RecipeLine> inputs)
+        {
+            // edges: output material -> its input materials, from every saved recipe except the one being saved, plus the new one
+            var edges = new Dictionary<string, List<string>>();
+            foreach (var r in s.PrepRecipes)
+            {
+                if (r.Id == recipeId) continue;
+                if (!edges.ContainsKey(r.OutputMaterialId)) edges[r.OutputMaterialId] = new List<string>();
+                edges[r.OutputMaterialId].AddRange(r.Inputs.Select(i => i.MaterialId));
+            }
+            if (!edges.ContainsKey(outputId)) edges[outputId] = new List<string>();
+            edges[outputId].AddRange(inputs.Select(i => i.MaterialId));
+
+            // is outputId reachable from one of its own inputs?
+            Func<string, string> nm = id => { var m = Material(s, id); return m != null ? m.Name : id; };
+            foreach (var start in inputs.Select(i => i.MaterialId).Distinct())
+            {
+                var seen = new HashSet<string>();
+                var stack = new Stack<List<string>>();
+                stack.Push(new List<string> { outputId, start });
+                while (stack.Count > 0)
+                {
+                    var path = stack.Pop();
+                    var last = path[path.Count - 1];
+                    if (last == outputId) return string.Join(" ← ", path.Select(nm));
+                    if (!seen.Add(last)) continue;
+                    List<string> next;
+                    if (!edges.TryGetValue(last, out next)) continue;
+                    foreach (var n in next.Distinct())
+                        stack.Push(new List<string>(path) { n });
+                }
+            }
+            return null;
+        }
+
         public static PrepResult RunPrep(InventoryState s, PrepRecipe rec, double outputQty, string date)
         {
             var res = new PrepResult();
@@ -332,7 +375,7 @@ namespace IMenu.Inventory.Core
             var factor = outputQty / (rec.OutputQty <= 0 ? 1 : rec.OutputQty);
             foreach (var inp in rec.Inputs)
             {
-                var need = Round(inp.Qty * factor);
+                var need = PrepNeed(s, inp, factor);
                 if (Balance(s, inp.MaterialId, StoreKind.Factory) + 1e-9 < need)
                 {
                     var mm = Material(s, inp.MaterialId);
@@ -342,7 +385,7 @@ namespace IMenu.Inventory.Core
             if (res.Short.Count > 0) { res.Error = "مفيش رصيد كافي في المصنع"; return res; }
             var runId = Guid.NewGuid().ToString("N").Substring(0, 10);
             foreach (var inp in rec.Inputs)
-                Push(s, new Movement { Kind = "prep", MaterialId = inp.MaterialId, Store = StoreKind.Factory, Qty = Round(-inp.Qty * factor), Date = date ?? Today(), Ref = runId });
+                Push(s, new Movement { Kind = "prep", MaterialId = inp.MaterialId, Store = StoreKind.Factory, Qty = Round(-PrepNeed(s, inp, factor)), Date = date ?? Today(), Ref = runId });
             Push(s, new Movement { Kind = "prep", MaterialId = rec.OutputMaterialId, Store = StoreKind.Factory, Qty = Round(outputQty), Date = date ?? Today(), Ref = runId });
             res.Ok = true;
             return res;

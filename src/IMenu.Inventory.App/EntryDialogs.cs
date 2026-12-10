@@ -396,7 +396,7 @@ namespace IMenu.Inventory.App
                 lines.Add(null);
 
             sheet.Body.Children.Add(F.Row(F.Group("اسم الوصفة", name), F.Group("الخامة الناتجة", output), F.Group("الكمية الناتجة", outQty)));
-            sheet.Body.Children.Add(F.Group("الخامات الداخلة", lines, "نسبة الفقد بتتخصم من كل سطر على حدة"));
+            sheet.Body.Children.Add(F.Group("الخامات الداخلة", lines, "نسبة الفقد بتتخصم زيادة على كل سطر لوحده، ولو فاضية بتاخد نسبة الخامة نفسها"));
 
             sheet.AddButton("save", "حفظ", true, (a, b) =>
             {
@@ -407,6 +407,8 @@ namespace IMenu.Inventory.App
                 if (!F.TryNum(outQty, out oq) || oq <= 0) { sheet.Fail("اكتب الكمية الناتجة"); return; }
                 var inputLines = lines.Read();
                 if (inputLines.Count == 0) { sheet.Fail("ضيف خامة واحدة على الأقل"); return; }
+                var loop = InvMath.PrepCycle(s, existing == null ? null : existing.Id, output.SelectedKey, inputLines);
+                if (loop != null) { sheet.Fail("مينفعش تتحفظ: الخامة هتبقى معتمدة على نفسها (" + loop + "). شيل الخامة دي من الخامات الداخلة"); return; }
                 var r = existing;
                 if (r == null)
                 {
@@ -456,7 +458,7 @@ namespace IMenu.Inventory.App
                 foreach (var inp in r.Inputs)
                 {
                     var m = InvMath.Material(s, inp.MaterialId);
-                    var need = InvMath.Round(inp.Qty * factor);
+                    var need = InvMath.PrepNeed(s, inp, factor);
                     var avail = InvMath.Balance(s, inp.MaterialId, StoreKind.Factory);
                     var row = new Grid { Margin = new Thickness(0, 5, 0, 0) };
                     row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

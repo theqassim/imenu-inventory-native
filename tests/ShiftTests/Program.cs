@@ -12,6 +12,39 @@ class T
     const string Order901 = @"{""id"":901,""number"":""1"",""created_at"":""2026-12-10T09:00:00"",""total"":120,""items"":[{""product_id"":7,""name"":""b"",""qty"":2}]}";
     static string Ret(int id, int orderId) => @"{""id"":" + id + @",""order_id"":" + orderId + @",""created_at"":""2026-12-10T10:00:00"",""items"":[{""product_id"":7,""name"":""b"",""qty"":1}]}";
 
+    static void PrepTests()
+    {
+        var s = InventoryState.CreateEmpty();
+        s.Materials.Add(new Material { Id = "a", Name = "حمزة", UnitId = "u_kg", LossPct = 10 });
+        s.Materials.Add(new Material { Id = "b", Name = "سيخ", UnitId = "u_kg", LossPct = 0 });
+        s.Materials.Add(new Material { Id = "c", Name = "جاهزة", UnitId = "u_kg", Kind = "operating" });
+        InvMath.Push(s, new Movement { Kind = "supply", MaterialId = "a", Store = StoreKind.Factory, Qty = 50, Date = "2026-12-10" });
+        InvMath.Push(s, new Movement { Kind = "supply", MaterialId = "b", Store = StoreKind.Factory, Qty = 50, Date = "2026-12-10" });
+        var rec = new PrepRecipe { Id = "p1", Name = "x", OutputMaterialId = "c", OutputQty = 10,
+            Inputs = { new RecipeLine { MaterialId = "a", Qty = 6 },                 // no line loss: material 10%
+                       new RecipeLine { MaterialId = "b", Qty = 4, LossPct = 25 } } };  // line loss 25%
+        s.PrepRecipes.Add(rec);
+        var r = InvMath.RunPrep(s, rec, 20, "2026-12-10");   // factor 2
+        Check(r.Ok, "prep run ok");
+        Check(Math.Abs(InvMath.Balance(s, "a", StoreKind.Factory) - (50 - 12 * 1.10)) < 1e-6, "line without loss falls back to material loss (13.2 taken)");
+        Check(Math.Abs(InvMath.Balance(s, "b", StoreKind.Factory) - (50 - 8 * 1.25)) < 1e-6, "line loss overrides (10 taken)");
+        Check(Math.Abs(InvMath.Balance(s, "c", StoreKind.Factory) - 20) < 1e-6, "output is exactly the quantity made");
+
+        // shortage counts the loss: 40 left of a, a run needing 12*1.1 each... ask 400 -> needs 132 > 36.8
+        var r2 = InvMath.RunPrep(s, rec, 400, "2026-12-10");
+        Check(!r2.Ok && r2.Short.Count > 0, "shortage check includes loss");
+
+        // cycles
+        s.Materials.Add(new Material { Id = "d", Name = "د", UnitId = "u_kg", Kind = "operating" });
+        Check(InvMath.PrepCycle(s, null, "c", new[] { new RecipeLine { MaterialId = "c", Qty = 1 } }) != null, "cycle: material in its own recipe");
+        // c is made from a,b. a made from c would loop
+        Check(InvMath.PrepCycle(s, null, "a", new[] { new RecipeLine { MaterialId = "c", Qty = 1 } }) != null, "cycle: a from c, c from a");
+        s.PrepRecipes.Add(new PrepRecipe { Id = "p2", OutputMaterialId = "d", OutputQty = 1, Inputs = { new RecipeLine { MaterialId = "c", Qty = 1 } } });
+        Check(InvMath.PrepCycle(s, null, "a", new[] { new RecipeLine { MaterialId = "d", Qty = 1 } }) != null, "cycle through two levels (a from d, d from c, c from a)");
+        Check(InvMath.PrepCycle(s, "p1", "c", new[] { new RecipeLine { MaterialId = "a", Qty = 1 } }) == null, "editing the same recipe is not a cycle");
+        Check(InvMath.PrepCycle(s, "p2", "d", new[] { new RecipeLine { MaterialId = "c", Qty = 2 } }) == null, "d from c is a valid chain");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -40,6 +73,7 @@ class T
         var r5 = ShiftStore.Apply(s, ShiftStore.Parse(Shift("A-3", 2, @"{""id"":999,""number"":""9"",""created_at"":""2026-12-10T11:00:00"",""total"":60,""items"":[{""product_id"":7,""qty"":1}]}", Ret(18, 999))), "wifi");
         Check(r5.RejectedReturns.Count == 0 && s.Sync.Returns.ContainsKey("r18"), "same return applies once its sale is recorded");
 
+        PrepTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }
