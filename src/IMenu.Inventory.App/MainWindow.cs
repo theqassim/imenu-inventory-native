@@ -14,8 +14,8 @@ namespace IMenu.Inventory.App
     public class MainWindow : Window
     {
         private readonly ContentControl _host = new ContentControl();
-        private readonly TextBlock _title = Ui.T("الرئيسية", 19, Ui.BrTxt, true);
-        private readonly TextBlock _sub = Ui.T("", 12, Ui.BrMute);
+        private readonly TextBlock _title = Ui.T("الرئيسية", 26, Ui.BrTxt, true);
+        private readonly TextBlock _sub = Ui.T("", 13, Ui.BrMute);
         private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, string[]> _navInfo = new Dictionary<string, string[]>();
         private string _route = "dashboard";
@@ -31,7 +31,8 @@ namespace IMenu.Inventory.App
         {
             Title = "I-Menu Inventory";
             Width = 1360; Height = 880; MinWidth = 1080; MinHeight = 680;
-            Background = Ui.BrBg;
+            Ui.SetTheme(AppState.State.Settings.Theme);
+            Background = Ui.BrPage;
             FlowDirection = FlowDirection.RightToLeft;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.None;
@@ -51,7 +52,7 @@ namespace IMenu.Inventory.App
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Padding = new Thickness(24, 4, 24, 32),
+                Padding = new Thickness(32, 4, 32, 32),
                 Content = _host
             };
             Content = Build();
@@ -106,7 +107,7 @@ namespace IMenu.Inventory.App
 
         private UIElement TitleBar()
         {
-            var bar = new Grid { Height = 38, Background = Ui.B(Color.FromRgb(0x0D, 0x11, 0x17)) };
+            var bar = new Grid { Height = 38, Background = Ui.BrBg2 };
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -128,6 +129,11 @@ namespace IMenu.Inventory.App
             Grid.SetColumn(chipBox, 2);
             bar.Children.Add(chipBox);
 
+            var themeBtn = ThemeSwitch();
+            Grid.SetColumn(themeBtn, 2);
+            themeBtn.Margin = new Thickness(0, 0, 6, 0);
+            bar.Children.Add(themeBtn);
+
             var wc = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
             wc.Children.Add(CaptionButton("min", (a, b) => WindowState = WindowState.Minimized, false));
             wc.Children.Add(_maxBtn);
@@ -135,6 +141,49 @@ namespace IMenu.Inventory.App
             Grid.SetColumn(wc, 3);
             bar.Children.Add(wc);
             return bar;
+        }
+
+        /// <summary>The visible light/dark control. The choice is stored in the data file, so it survives a restart.</summary>
+        private Button ThemeSwitch()
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(Icons.Icon(Theme.Dark ? "sun" : "moon", 13, Ui.BrDim, 1.6));
+            var label = Ui.T(Theme.Dark ? "فاتح" : "داكن", 12, Ui.BrDim);
+            label.Margin = new Thickness(6, 0, 0, 0);
+            row.Children.Add(label);
+            var b = new Button
+            {
+                Content = row, Background = Ui.BrPanel2, BorderThickness = new Thickness(1),
+                BorderBrush = Ui.BrLine, Padding = new Thickness(9, 2, 9, 2), Cursor = Cursors.Hand,
+                Focusable = false, VerticalAlignment = VerticalAlignment.Center,
+                Template = Ui.RoundTemplate(6),
+                ToolTip = Theme.Dark ? "التبديل للوضع الفاتح" : "التبديل للوضع الغامق"
+            };
+            WindowChrome.SetIsHitTestVisibleInChrome(b, true);
+            b.Click += (s, e) => ToggleTheme();
+            return b;
+        }
+
+        public void ToggleTheme()
+        {
+            AppState.State.Settings.Theme = Theme.Dark ? "light" : "dark";
+            AppState.Save();
+            ApplyTheme();
+            AppState.Flash = Theme.Dark ? "الوضع الغامق" : "الوضع الفاتح";
+            Refresh();
+        }
+
+        /// <summary>Swaps every brush the window holds itself, then rebuilds the shell on the new palette.</summary>
+        private void ApplyTheme()
+        {
+            Ui.SetTheme(AppState.State.Settings.Theme);
+            Background = Ui.BrPage;
+            _title.Foreground = Ui.BrTxt;
+            _sub.Foreground = Ui.BrMute;
+            _chip.Foreground = Ui.BrDim;
+            _flash.Foreground = Ui.BrAcc;
+            _err.Foreground = Ui.BrBad;
+            Content = Build();
         }
 
         // Keeps the maximized window inside the work area, so the taskbar stays visible (also on Windows 7).
@@ -216,7 +265,14 @@ namespace IMenu.Inventory.App
             var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            var header = new Grid { Margin = new Thickness(24, 18, 24, 12) };
+            var header = new Grid { Margin = new Thickness(32, 24, 32, 4) };
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var sync = Ui.T(LastSyncText(), 13, Ui.BrMute);
+            sync.VerticalAlignment = VerticalAlignment.Bottom;
+            sync.Margin = new Thickness(0, 0, 0, 4);
+            Grid.SetColumn(sync, 1);
+            header.Children.Add(sync);
             var titles = new StackPanel();
             titles.Children.Add(_title);
             titles.Children.Add(_sub);
@@ -247,8 +303,8 @@ namespace IMenu.Inventory.App
 
         private void AddGroup(Panel panel, string text)
         {
-            var t = Ui.T(text, 10, Ui.BrMute);
-            t.Margin = new Thickness(11, 14, 11, 5);
+            var t = Ui.T(text, 11, Ui.BrMute, false, FontWeights.Medium);
+            t.Margin = new Thickness(10, 18, 10, 6);
             panel.Children.Add(t);
         }
 
@@ -272,15 +328,37 @@ namespace IMenu.Inventory.App
         {
             var b = _navButtons[route];
             var info = _navInfo[route];
-            var fg = on ? Ui.B(Color.FromRgb(4, 18, 15)) : Ui.BrDim;
+            var fg = on ? Ui.BrTxt : Ui.BrDim;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(Icons.Icon(info[1], 15, fg));
-            var t = Ui.T(info[0], 13, fg, on);
-            t.Margin = new Thickness(9, 0, 0, 0);
+            if (on)
+            {
+                var bar = new Border { Width = 2, Height = 18, CornerRadius = new CornerRadius(1), Background = Ui.BrAcc, Margin = new Thickness(0, 0, 10, 0) };
+                row.Children.Add(bar);
+            }
+            else
+            {
+                var pad = new Border { Width = 2, Margin = new Thickness(0, 0, 10, 0) };
+                row.Children.Add(pad);
+            }
+            row.Children.Add(Icons.Icon(info[1], 16, fg));
+            var t = Ui.T(info[0], 14, fg, on);
+            t.Margin = new Thickness(10, 0, 0, 0);
             row.Children.Add(t);
             b.Content = row;
-            b.Background = on ? Ui.BrAcc : Brushes.Transparent;
-            b.BorderBrush = on ? Ui.BrAcc : Brushes.Transparent;
+            b.Background = Brushes.Transparent;
+            b.BorderBrush = Brushes.Transparent;
+        }
+
+        /// <summary>The one line the mockup keeps opposite the title: when the cashier last answered.</summary>
+        private static string LastSyncText()
+        {
+            try
+            {
+                var at = AppState.State.Settings.LastSyncAt;
+                if (!at.HasValue) return "لسه مفيش مزامنة مع الكاشير";
+                return "آخر مزامنة مع الكاشير " + at.Value.ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch { return ""; }
         }
 
         public void Navigate(string route)

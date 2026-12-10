@@ -20,12 +20,12 @@ namespace IMenu.Inventory.App
         public SearchBox(string placeholder, double width = 300)
         {
             Width = width;
-            Height = 38;
-            Background = Ui.BrBg2;
-            BorderBrush = Ui.BrLine;
+            Height = 40;
+            Background = Ui.BrField;
+            BorderBrush = Ui.BrHeadLine;
             BorderThickness = new Thickness(1);
-            CornerRadius = new CornerRadius(10);
-            Padding = new Thickness(10, 0, 10, 0);
+            CornerRadius = new CornerRadius(6);
+            Padding = new Thickness(12, 0, 12, 0);
 
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -38,17 +38,17 @@ namespace IMenu.Inventory.App
             _input.Foreground = Ui.BrTxt;
             _input.CaretBrush = Ui.BrTxt;
             _input.FontFamily = Ui.Font;
-            _input.FontSize = 13;
+            _input.FontSize = 15;
             _input.VerticalContentAlignment = VerticalAlignment.Center;
             fieldHost.Children.Add(_input);
 
-            _placeholder = Ui.T(placeholder ?? "", 12.5, Ui.BrMute);
+            _placeholder = Ui.T(placeholder ?? "", 15, Ui.BrMute);
             _placeholder.IsHitTestVisible = false;
             _placeholder.Margin = new Thickness(2, 0, 0, 0);
             fieldHost.Children.Add(_placeholder);
             g.Children.Add(fieldHost);
 
-            var icon = Icons.Icon("search", 15, Ui.BrMute);
+            var icon = Icons.Icon("search", 16, Ui.BrMute);
             icon.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(icon, 1);
             g.Children.Add(icon);

@@ -51,8 +51,8 @@ namespace IMenu.Inventory.App
 
             var strip = new Border
             {
-                Background = Ui.B(Color.FromArgb(0x14, 0x2F, 0xBF, 0x9B)),
-                BorderBrush = Ui.B(Color.FromArgb(0x40, 0x2F, 0xBF, 0x9B)),
+                Background = Ui.Soft(Ui.Acc, 0x1A),
+                BorderBrush = Ui.BrAccLine,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(12, 9, 12, 9)
@@ -162,7 +162,7 @@ namespace IMenu.Inventory.App
 
             if (locked)
             {
-                var tag = Ui.Tag("اتجردت", Ui.BrWarn, Ui.B(Color.FromArgb(0x1A, 0xE2, 0xA3, 0x3C)));
+                var tag = Ui.Tag("اتجردت", Ui.BrWarn, Ui.Soft(Ui.Amber, 0x1E));
                 tag.Margin = new Thickness(12, 0, 0, 0);
                 tag.VerticalAlignment = VerticalAlignment.Center;
                 tag.HorizontalAlignment = HorizontalAlignment.Left;

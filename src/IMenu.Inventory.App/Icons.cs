@@ -36,6 +36,8 @@ namespace IMenu.Inventory.App
                 case "min": return "M6 12H18";
                 case "max": return "M6 6H18V18H6Z";
                 case "restore": return "M8 8H18V18H8Z M6 15V6H15";
+                case "sun": return "M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8Z M12 2V4.5 M12 19.5V22 M2 12H4.5 M19.5 12H22 M4.9 4.9L6.7 6.7 M17.3 17.3L19.1 19.1 M4.9 19.1L6.7 17.3 M17.3 6.7L19.1 4.9";
+                case "moon": return "M20 14.5A8 8 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z";
                 case "alert": return "M12 4L21 20H3Z M12 10V14 M12 17V17.2";
                 default: return "M4 4H20V20H4Z";
             }
