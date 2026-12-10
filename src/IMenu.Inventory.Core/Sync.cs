@@ -202,6 +202,7 @@ namespace IMenu.Inventory.Core
         public long ReceivedAt { get; set; }
         public string Error { get; set; }
         public int Status { get; set; } = 200;
+        public List<long> RejectedReturns { get; set; } = new List<long>();
 
         public string ToJson()
         {
@@ -211,7 +212,8 @@ namespace IMenu.Inventory.Core
                    ",\"rev\":" + Rev +
                    ",\"stored\":" + (Stored ? "true" : "false") +
                    ",\"duplicate\":" + (Duplicate ? "true" : "false") +
-                   ",\"received_at\":" + ReceivedAt + "}";
+                   ",\"received_at\":" + ReceivedAt +
+                   (RejectedReturns.Count > 0 ? ",\"rejected_returns\":[" + string.Join(",", RejectedReturns) + "]" : "") + "}";
         }
     }
 

@@ -58,6 +58,7 @@ Dedupe by `shift_id`:
 - same body again: `duplicate:true`, nothing changes (safe to resend);
 - different body with `rev` greater or equal: replaces the old shift and its consumption is rebuilt;
 - lower `rev`: ignored, `duplicate:true`.
+Returns are checked by the receiver: a return counts only if its `order_id` is an order the inventory app already recorded (from an earlier shift, the same shift, or the cashier DB). Any other return is skipped, nothing is subtracted or added, and the reply carries `"rejected_returns":[15]` (the return ids). Send those again, with a higher `rev` if needed, after the order is recorded.
 400 `{"ok":false,"error":"..."}` for an unreadable body or wrong `type` (do not retry as is).
 
 ## What the inventory app does with it

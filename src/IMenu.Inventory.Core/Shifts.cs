@@ -135,10 +135,18 @@ namespace IMenu.Inventory.Core
                 }
                 s.Sync.Orders[key] = new SyncedOrder { Date = date, Total = o.Total, Shift = d.ShiftNumber, ShiftRef = tag };
             }
+            var refused = new List<CashierReturn>();
             foreach (var r in d.Returns)
             {
                 var key = "r" + r.Id;
                 if (s.Sync.Returns.ContainsKey(key)) continue;
+                // never trust the sender: a return counts only if its original sale is recorded here
+                if (!s.Sync.Orders.ContainsKey(r.OrderId.ToString()))
+                {
+                    refused.Add(r);
+                    reply.RejectedReturns.Add(r.Id);
+                    continue;
+                }
                 foreach (var it in r.Items)
                 {
                     var rec = InvMath.RecipeForProduct(s, it.ProductId);
@@ -149,6 +157,7 @@ namespace IMenu.Inventory.Core
                 }
                 s.Sync.Returns[key] = new SyncedOrder { Date = r.Date, Shift = d.ShiftNumber, ShiftRef = tag };
             }
+            foreach (var r in refused) d.Returns.Remove(r);
             s.Shifts[d.ShiftId] = d;
             reply.Stored = true;
             return reply;
