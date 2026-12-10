@@ -87,6 +87,7 @@ namespace IMenu.Inventory.App
             outer.Child = stack;
             Content = outer;
             PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { Ok = false; Close(); } };
+            Loaded += (s, e) => Anim.FadeSlide(outer, 0, 10, 200);
         }
 
         public void Fail(string message)

@@ -28,6 +28,14 @@ namespace IMenu.Inventory.App
                 case "search": return "M11 4A7 7 0 1 0 11 18A7 7 0 1 0 11 4Z M16.5 16.5L21 21";
                 case "cart": return "M4 5H7L10 16H18L20 8H8 M10 20A1 1 0 1 0 10 19.9 M17 20A1 1 0 1 0 17 19.9";
                 case "recipe": return "M6 4H18V20H6Z M9 9H15 M9 13H15 M9 17H13";
+                case "home": return "M4 11L12 4L20 11V20H14V14H10V20H4Z";
+                case "chart": return "M4 20H20 M7 16V11 M12 16V6 M17 16V9";
+                case "calendar": return "M4 6H20V20H4Z M4 10H20 M8 3V7 M16 3V7";
+                case "gear": return "M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9Z M12 3V6 M12 18V21 M3 12H6 M18 12H21 M5.6 5.6L7.8 7.8 M16.2 16.2L18.4 18.4 M5.6 18.4L7.8 16.2 M16.2 7.8L18.4 5.6";
+                case "archive": return "M3 5H21V9H3Z M5 9V20H19V9 M10 13H14";
+                case "min": return "M6 12H18";
+                case "max": return "M6 6H18V18H6Z";
+                case "restore": return "M8 8H18V18H8Z M6 15V6H15";
                 case "alert": return "M12 4L21 20H3Z M12 10V14 M12 17V17.2";
                 default: return "M4 4H20V20H4Z";
             }
@@ -48,6 +56,26 @@ namespace IMenu.Inventory.App
                 Margin = new Thickness(1)
             };
             return new Viewbox { Width = size, Height = size, Child = path, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        /// <summary>The app logo, drawn: teal gradient tile with a box mark.</summary>
+        public static FrameworkElement Logo(double size)
+        {
+            var g = new Grid { Width = size, Height = size, FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
+            g.Children.Add(new Border
+            {
+                CornerRadius = new CornerRadius(size * 0.28),
+                Background = new LinearGradientBrush(Ui.Acc, Color.FromRgb(0x2B, 0x7F, 0x9E), 45)
+            });
+            var ink = Ui.B(Color.FromRgb(4, 18, 15));
+            var mark = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M8 12L16 8L24 12V21L16 25L8 21Z M8 12L16 16L24 12 M16 16V25"),
+                Stroke = ink, StrokeThickness = 2, StrokeLineJoin = PenLineJoin.Round,
+                Stretch = Stretch.Uniform, Margin = new Thickness(size * 0.22)
+            };
+            g.Children.Add(mark);
+            return g;
         }
 
         /// <summary>Button with an icon and Arabic label, in the approved look.</summary>

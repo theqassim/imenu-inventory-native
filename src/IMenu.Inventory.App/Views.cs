@@ -114,27 +114,179 @@ namespace IMenu.Inventory.App
         private readonly MainWindow _win;
         public DashboardView(MainWindow win) { _win = win; }
 
+        private static string Pct(double now, double before, out Brush color, bool upIsGood)
+        {
+            color = Ui.BrMute;
+            if (before <= 0) return "";
+            var p = (now - before) / before * 100.0;
+            var good = upIsGood ? p >= 0 : p <= 0;
+            color = Math.Abs(p) < 0.5 ? Ui.BrMute : (good ? Ui.BrAcc : Ui.BrBad);
+            return (p >= 0 ? "▲ " : "▼ ") + Math.Abs(Math.Round(p)) + "% عن امبارح";
+        }
+
+        private UIElement Kpi(string label, double value, Func<double, string> fmt, string foot, Brush footColor, Brush accent, int delay)
+        {
+            var stack = new StackPanel();
+            stack.Children.Add(Ui.T(label, 11, Ui.BrMute));
+            var v = Ui.T("", 24, accent ?? Ui.BrTxt, true);
+            v.Margin = new Thickness(0, 6, 0, 2);
+            stack.Children.Add(v);
+            Anim.CountUp(v, value, fmt);
+            stack.Children.Add(Ui.T(foot, 11, footColor ?? Ui.BrDim));
+            var card = Ui.Card(stack);
+            card.Margin = new Thickness(0, 0, 0, 0);
+            Anim.FadeSlide(card, delay);
+            return card;
+        }
+
         public UIElement Build()
         {
             var s = V.S;
-            var d = InvMath.Dashboard(s, InvMath.Today());
+            var today = InvMath.Today();
+            var yesterday = InvMath.ShiftDate(today, -1);
+            var d = InvMath.Dashboard(s, today);
+            var sales = InvMath.SalesDay(s, today);
+            var ySales = InvMath.SalesDay(s, yesterday);
+            var yc = InvMath.CountOf(s, StoreKind.Restaurant, yesterday);
             var root = new StackPanel();
+            Func<double, string> money = x => InvMath.Money(s, x);
+            Brush c1, c2, c3;
+            var f1 = Pct(sales.Total, ySales.Total, out c1, true);
+            var ratio = sales.Total > 0 ? Math.Round(d.Consumption / sales.Total * 100, 1) : 0;
+            var yShort = yc == null ? 0 : Math.Abs(yc.Totals.Shortage);
+            var f3 = d.CountedRestaurant ? (yc == null ? "من جرد المطعم" : Pct(Math.Abs(d.Shortage), yShort, out c3, false)) : "لسه ما اتعملش جرد";
+            c3 = Ui.BrDim;
+            if (d.CountedRestaurant && yc != null) Pct(Math.Abs(d.Shortage), yShort, out c3, false);
 
-            var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 14) };
-            kpis.Children.Add(Ui.Card(Ui.Kpi("مبيعات النهاردة", InvMath.Money(s, d.SalesTotal), d.SalesCount + " أوردر من الكاشير", Ui.BrAcc)));
-            kpis.Children.Add(Ui.Card(Ui.Kpi("قيمة الاستهلاك", InvMath.Money(s, d.Consumption), "من وصفات المنتجات")));
-            kpis.Children.Add(Ui.Card(Ui.Kpi("عجز النهاردة", InvMath.Money(s, Math.Abs(d.Shortage)), d.CountedRestaurant ? "من جرد المطعم" : "لسه ما اتعملش جرد", d.Shortage != 0 ? Ui.BrBad : null)));
-            kpis.Children.Add(Ui.Card(Ui.Kpi("زيادة النهاردة", InvMath.Money(s, d.Surplus), d.CountedRestaurant ? "من جرد المطعم" : "لسه ما اتعملش جرد")));
+            var kpis = new UniformGrid { Columns = 4, Margin = new Thickness(0, 0, 0, 12) };
+            var k1 = Kpi("مبيعات النهاردة", sales.Total, money, (f1 == "" ? "" : f1 + " • ") + sales.Count + " أوردر", f1 == "" ? Ui.BrDim : c1, Ui.BrAcc, 0);
+            var k2 = Kpi("قيمة الاستهلاك", d.Consumption, money, (sales.Total > 0 ? ratio + "% من المبيعات" : "من وصفات المنتجات"), Ui.BrDim, null, 60);
+            var k3 = Kpi("عجز النهاردة", Math.Abs(d.Shortage), money, f3, c3, d.Shortage != 0 ? Ui.BrBad : null, 120);
+            var k4 = Kpi("هالك النهاردة", d.WasteValue, money, s.Movements.Count(m => m.Date == today && m.Kind == "waste") + " حركات", Ui.BrDim, Ui.BrWarn, 180);
+            foreach (var kc in new[] { k1, k2, k3, k4 }) { ((FrameworkElement)kc).Margin = new Thickness(0, 0, 12, 0); kpis.Children.Add(kc); }
             root.Children.Add(kpis);
 
-            var mid = new UniformGrid { Columns = 2 };
+            // chart + top materials
+            var mid = new Grid { Margin = new Thickness(0, 0, 0, 12) };
+            mid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
+            mid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var days = new List<string>();
+            for (int i = 6; i >= 0; i--) days.Add(InvMath.ShiftDate(today, -i));
+            var vals = days.Select(x => InvMath.SalesDay(s, x).Total).ToList();
+            var chart = new StackPanel();
+            chart.Children.Add(Ui.T("المبيعات آخر 7 أيام", 14, Ui.BrTxt, true));
+            var cs = Ui.T("حسب اليوم", 11, Ui.BrMute);
+            cs.Margin = new Thickness(0, 2, 0, 6);
+            chart.Children.Add(cs);
+            var max = Math.Max(1, vals.Max());
+            var pts = new List<string>();
+            for (int i = 0; i < 7; i++)
+                pts.Add((i * 100.0 / 6).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "," +
+                        (92 - vals[i] / max * 78).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            var line = "M" + string.Join(" L", pts);
+            var area = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(line + " L100,100 L0,100 Z"),
+                Fill = new LinearGradientBrush(Color.FromArgb(90, 0x2F, 0xBF, 0x9B), Color.FromArgb(0, 0x2F, 0xBF, 0x9B), 90),
+                Stretch = Stretch.Fill
+            };
+            var stroke = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(line), Stroke = Ui.BrAcc, StrokeThickness = 2.5, StrokeLineJoin = PenLineJoin.Round,
+                Stretch = Stretch.Fill, Fill = Brushes.Transparent
+            };
+            var plot = new Grid { Height = 150, FlowDirection = FlowDirection.LeftToRight };
+            plot.Children.Add(area);
+            plot.Children.Add(stroke);
+            Anim.GrowX(plot, 100, 900);
+            chart.Children.Add(plot);
+            var labels = new UniformGrid { Columns = 7, FlowDirection = FlowDirection.LeftToRight, Margin = new Thickness(0, 6, 0, 0) };
+            for (int i = 0; i < 7; i++)
+            {
+                var t = Ui.Num(DateTime.ParseExact(days[i], "yyyy-MM-dd", null).ToString("dd/MM"), 10, Ui.BrMute);
+                t.TextAlignment = TextAlignment.Center;
+                labels.Children.Add(t);
+            }
+            chart.Children.Add(labels);
+            var chartCard = Ui.Card(chart);
+            chartCard.Margin = new Thickness(0, 0, 12, 0);
+            Anim.FadeSlide(chartCard, 220);
+            mid.Children.Add(chartCard);
+
+            var top = new StackPanel();
+            top.Children.Add(Ui.T("أكتر الخامات استهلاكاً النهاردة", 14, Ui.BrTxt, true));
+            var cons = s.Movements.Where(m => m.Date == today && m.Kind == "sale")
+                .GroupBy(m => m.MaterialId).Select(g => new { id = g.Key, qty = -g.Sum(x => x.Qty) })
+                .Select(x => new { x.id, x.qty, val = x.qty * (InvMath.Material(s, x.id) != null ? InvMath.Material(s, x.id).Price : 0) })
+                .OrderByDescending(x => x.val).Take(5).ToList();
+            if (cons.Count == 0) { var e = Ui.T("مفيش استهلاك لسه — هيظهر أول ما تصل وردية من الكاشير", 12, Ui.BrMute); e.Margin = new Thickness(0, 10, 0, 0); top.Children.Add(e); }
+            var topMax = cons.Count == 0 ? 1 : Math.Max(1, cons.Max(x => x.val));
+            var palette = new[] { Ui.BrBad, Ui.BrWarn, Ui.BrAcc, Ui.BrAcc, Ui.BrInfo };
+            int bi = 0;
+            foreach (var c in cons)
+            {
+                var m = InvMath.Material(s, c.id);
+                var row = new Grid { Margin = new Thickness(0, 10, 0, 0) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
+                row.Children.Add(Ui.T(m != null ? m.Name : "", 12, Ui.BrDim));
+                var track = new Grid { Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                track.Children.Add(new Border { Height = 8, CornerRadius = new CornerRadius(5), Background = Ui.BrPanel2 });
+                var fill = new Border { Height = 8, CornerRadius = new CornerRadius(5), Background = palette[bi % palette.Length], HorizontalAlignment = HorizontalAlignment.Stretch };
+                var host = new Grid { HorizontalAlignment = HorizontalAlignment.Right };
+                var wrap = new Grid();
+                wrap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.02, c.val / topMax), GridUnitType.Star) });
+                wrap.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0.0001, 1 - c.val / topMax), GridUnitType.Star) });
+                wrap.Children.Add(fill);
+                Anim.GrowX(fill, 250 + bi * 80, 700);
+                track.Children.Add(wrap);
+                Grid.SetColumn(track, 1);
+                row.Children.Add(track);
+                var vv = Ui.Num(InvMath.FmtNum(c.val), 12, Ui.BrTxt, true);
+                Grid.SetColumn(vv, 2);
+                row.Children.Add(vv);
+                top.Children.Add(row);
+                bi++;
+            }
+            var topCard = Ui.Card(top);
+            Grid.SetColumn(topCard, 1);
+            Anim.FadeSlide(topCard, 280);
+            mid.Children.Add(topCard);
+            root.Children.Add(mid);
+
+            // shifts of today
+            var shifts = s.Shifts.Values.Where(x => x.Date == today).OrderByDescending(x => x.ClosedAt).ToList();
+            var sg = V.Rows("الوردية", "الكاشير", "أوردرات", "المبيعات", "الاستهلاك", "وصلت");
+            int k = 1;
+            foreach (var sh in shifts)
+            {
+                var cv = s.Movements.Where(m => m.Shift == sh.ShiftNumber && m.Kind == "sale")
+                    .Sum(m => { var mm = InvMath.Material(s, m.MaterialId); return Math.Abs(m.Qty) * (mm != null ? mm.Price : 0); });
+                V.AddRow(sg, k++, V.Cell("#" + sh.ShiftNumber, Ui.BrAcc, true, true), V.Cell(string.IsNullOrEmpty(sh.Cashier) ? "—" : sh.Cashier),
+                    V.Cell(sh.OrdersCount.ToString(), null, true), V.Cell(InvMath.FmtNum(sh.SalesTotal), null, true),
+                    V.Cell(InvMath.FmtNum(cv), null, true), V.Cell(sh.ReceivedAt.ToString("HH:mm"), Ui.BrMute, true));
+            }
+            var shiftStack = new StackPanel();
+            var st = Ui.T("الورديات المقفولة النهاردة", 14, Ui.BrTxt, true);
+            st.Margin = new Thickness(0, 0, 0, 8);
+            shiftStack.Children.Add(st);
+            if (shifts.Count == 0) shiftStack.Children.Add(Ui.T("لسه مفيش وردية اتقفلت وجت من الكاشير", 13, Ui.BrMute));
+            else shiftStack.Children.Add(sg);
+            var shiftCard = Ui.Card(shiftStack);
+            Anim.FadeSlide(shiftCard, 340);
+            root.Children.Add(shiftCard);
+
+            // stores + alerts
+            var low = new UniformGrid { Columns = 2, Margin = new Thickness(0, 12, 0, 0) };
             var stores = new StackPanel();
             stores.Children.Add(Ui.T("المخازن", 14, Ui.BrTxt, true));
             stores.Children.Add(Line("قيمة مخزن المصنع", InvMath.Money(s, d.FactoryValue)));
             stores.Children.Add(Line("قيمة مخزن المطعم", InvMath.Money(s, d.RestaurantValue)));
-            stores.Children.Add(Line("هالك النهاردة", InvMath.Money(s, d.WasteValue), Ui.BrWarn));
-            mid.Children.Add(Ui.Card(stores));
-
+            var sc = Ui.Card(stores); sc.Margin = new Thickness(0, 0, 12, 0);
+            Anim.FadeSlide(sc, 400);
+            low.Children.Add(sc);
             var alerts = new StackPanel();
             alerts.Children.Add(Ui.T("تنبيهات", 14, Ui.BrTxt, true));
             if (d.Low.Count == 0 && d.NoRecipe.Count == 0)
@@ -144,8 +296,10 @@ namespace IMenu.Inventory.App
                     InvMath.FmtQty(s, InvMath.Material(s, l.MaterialId), l.Balance), Ui.BrWarn));
             if (d.NoRecipe.Count > 0)
                 alerts.Children.Add(Line(d.NoRecipe.Count + " منتج من غير وصفة", "مش بيسحب خامات", Ui.BrBad));
-            mid.Children.Add(Ui.Card(alerts));
-            root.Children.Add(mid);
+            var ac = Ui.Card(alerts);
+            Anim.FadeSlide(ac, 460);
+            low.Children.Add(ac);
+            root.Children.Add(low);
 
             var quick = V.Bar(
                 Icons.With("cart", "تحديث من الكاشير", false, (a, b) => { Entry.PullFromCashier(_win); _win.Refresh(); }),

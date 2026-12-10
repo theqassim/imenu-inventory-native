@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shell;
 using IMenu.Inventory.Core;
 
 namespace IMenu.Inventory.App
@@ -10,14 +14,16 @@ namespace IMenu.Inventory.App
     public class MainWindow : Window
     {
         private readonly ContentControl _host = new ContentControl();
-        private readonly StackPanel _nav = new StackPanel();
         private readonly TextBlock _title = Ui.T("الرئيسية", 19, Ui.BrTxt, true);
         private readonly TextBlock _sub = Ui.T("", 12, Ui.BrMute);
-        private readonly StackPanel _topRight = Ui.HStack();
         private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
+        private readonly Dictionary<string, string[]> _navInfo = new Dictionary<string, string[]>();
         private string _route = "dashboard";
         private readonly TextBlock _flash = Ui.T("", 12, Ui.BrAcc);
         private readonly Border _flashBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        private readonly TextBlock _chip = Ui.T("", 11, Ui.BrDim);
+        private readonly Button _maxBtn;
+        private readonly ScrollViewer _scroll;
 
         public MainWindow()
         {
@@ -26,36 +32,161 @@ namespace IMenu.Inventory.App
             Background = Ui.BrBg;
             FlowDirection = FlowDirection.RightToLeft;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.CanResize;
+            WindowState = WindowState.Maximized;
             FontFamily = Ui.Font;
+            WindowChrome.SetWindowChrome(this, new WindowChrome
+            {
+                CaptionHeight = 38,
+                ResizeBorderThickness = new Thickness(5),
+                GlassFrameThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(0),
+                UseAeroCaptionButtons = false
+            });
+            _maxBtn = CaptionButton("max", (a, b) => ToggleMax(), false);
+            _scroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Padding = new Thickness(24, 4, 24, 32),
+                Content = _host
+            };
             Content = Build();
+            SourceInitialized += (s, e) =>
+            {
+                var src = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+                if (src != null) src.AddHook(WndProc);
+            };
+            StateChanged += (s, e) => UpdateMaxIcon();
             Navigate("dashboard");
         }
 
+        // ---------------------------------------------------------------- window frame
+        private Button CaptionButton(string icon, RoutedEventHandler click, bool danger)
+        {
+            var b = new Button
+            {
+                Width = 46, Height = 38, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+                Content = Icons.Icon(icon, 12, Ui.BrDim, 1.6), Cursor = Cursors.Hand, Focusable = false,
+                Template = CaptionTemplate(danger)
+            };
+            WindowChrome.SetIsHitTestVisibleInChrome(b, true);
+            b.Click += click;
+            return b;
+        }
+
+        private static ControlTemplate CaptionTemplate(bool danger)
+        {
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.Name = "bd";
+            border.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(ContentPresenter.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(cp);
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            var trig = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            trig.Setters.Add(new Setter(Border.BackgroundProperty, danger ? Ui.BrBad : Ui.BrPanel2, "bd"));
+            t.Triggers.Add(trig);
+            return t;
+        }
+
+        private void ToggleMax()
+        {
+            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+        }
+
+        private void UpdateMaxIcon()
+        {
+            _maxBtn.Content = Icons.Icon(WindowState == WindowState.Maximized ? "restore" : "max", 12, Ui.BrDim, 1.6);
+        }
+
+        private UIElement TitleBar()
+        {
+            var bar = new Grid { Height = 38, Background = Ui.B(Color.FromRgb(0x0D, 0x11, 0x17)) };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            left.Children.Add(Icons.Logo(22));
+            var name = Ui.T("نظام الجرد — I-Menu", 12, Ui.BrDim);
+            name.Margin = new Thickness(10, 0, 0, 0);
+            left.Children.Add(name);
+            bar.Children.Add(left);
+
+            var chipBox = new Border
+            {
+                Background = Ui.BrPanel2, BorderBrush = Ui.BrLine, BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(99), Padding = new Thickness(10, 2, 10, 2), Child = _chip,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0)
+            };
+            Grid.SetColumn(chipBox, 2);
+            bar.Children.Add(chipBox);
+
+            var wc = new StackPanel { Orientation = Orientation.Horizontal, FlowDirection = FlowDirection.LeftToRight };
+            wc.Children.Add(CaptionButton("min", (a, b) => WindowState = WindowState.Minimized, false));
+            wc.Children.Add(_maxBtn);
+            wc.Children.Add(CaptionButton("close", (a, b) => Close(), true));
+            Grid.SetColumn(wc, 3);
+            bar.Children.Add(wc);
+            return bar;
+        }
+
+        // Keeps the maximized window inside the work area, so the taskbar stays visible (also on Windows 7).
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == 0x0024)
+            {
+                var mmi = (MINMAXINFO)Marshal.PtrToStructure(lParam, typeof(MINMAXINFO));
+                var mon = MonitorFromWindow(hwnd, 2);
+                if (mon != IntPtr.Zero)
+                {
+                    var info = new MONITORINFO { cbSize = Marshal.SizeOf(typeof(MONITORINFO)) };
+                    if (GetMonitorInfo(mon, ref info))
+                    {
+                        mmi.ptMaxPosition.x = info.rcWork.left - info.rcMonitor.left;
+                        mmi.ptMaxPosition.y = info.rcWork.top - info.rcMonitor.top;
+                        mmi.ptMaxSize.x = info.rcWork.right - info.rcWork.left;
+                        mmi.ptMaxSize.y = info.rcWork.bottom - info.rcWork.top;
+                        Marshal.StructureToPtr(mmi, lParam, true);
+                    }
+                }
+            }
+            return IntPtr.Zero;
+        }
+
+        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int x, y; }
+        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int left, top, right, bottom; }
+        [StructLayout(LayoutKind.Sequential)] private struct MINMAXINFO { public POINT ptReserved, ptMaxSize, ptMaxPosition, ptMinTrackSize, ptMaxTrackSize; }
+        [StructLayout(LayoutKind.Sequential)] private struct MONITORINFO { public int cbSize; public RECT rcMonitor, rcWork; public int dwFlags; }
+        [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, int flags);
+        [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
+
+        // ---------------------------------------------------------------- layout
         private UIElement Build()
         {
+            var shell = new Grid();
+            shell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            shell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            shell.Children.Add(TitleBar());
+
             var root = new Grid();
+            Grid.SetRow(root, 1);
+            shell.Children.Add(root);
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(236) });
             root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            // sidebar on the right in RTL: first column is right
             var side = new Border
             {
-                Background = Ui.BrBg2,
-                BorderBrush = Ui.BrLine,
-                BorderThickness = new Thickness(1, 0, 0, 0),
+                Background = Ui.BrBg2, BorderBrush = Ui.BrLine, BorderThickness = new Thickness(1, 0, 0, 0),
                 Padding = new Thickness(12, 16, 12, 12)
             };
             var sideStack = new StackPanel();
             var brand = Ui.HStack();
-            var mark = new Border
-            {
-                Width = 36, Height = 36, CornerRadius = new CornerRadius(11),
-                Background = new LinearGradientBrush(Ui.Acc, Color.FromRgb(0x2B, 0x7F, 0x9E), 45),
-                Child = Ui.T("ج", 17, Ui.B(Color.FromRgb(4, 18, 15)), true),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            ((TextBlock)mark.Child).HorizontalAlignment = HorizontalAlignment.Center;
-            brand.Children.Add(mark);
+            brand.Children.Add(Icons.Logo(36));
             var brandText = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             brandText.Children.Add(Ui.T("نظام الجرد", 14, Ui.BrTxt, true));
             brandText.Children.Add(Ui.T("مرتبط بالكاشير", 11, Ui.BrMute));
@@ -63,54 +194,39 @@ namespace IMenu.Inventory.App
             sideStack.Children.Add(brand);
 
             AddGroup(sideStack, "الشغل اليومي");
-            AddNav(sideStack, "dashboard", "الرئيسية");
-            AddNav(sideStack, "count", "الجرد اليومي");
-            AddNav(sideStack, "monthly", "الجرد الشهري");
-            AddNav(sideStack, "sales", "المبيعات والاستهلاك");
+            AddNav(sideStack, "dashboard", "الرئيسية", "home");
+            AddNav(sideStack, "count", "الجرد اليومي", "recipe");
+            AddNav(sideStack, "monthly", "الجرد الشهري", "calendar");
+            AddNav(sideStack, "sales", "المبيعات والاستهلاك", "chart");
             AddGroup(sideStack, "المخازن");
-            AddNav(sideStack, "factory", "مخزن المصنع");
-            AddNav(sideStack, "transfers", "التحويلات للمطعم");
+            AddNav(sideStack, "factory", "مخزن المصنع", "factory");
+            AddNav(sideStack, "transfers", "التحويلات للمطعم", "transfer");
             AddGroup(sideStack, "التعريفات");
-            AddNav(sideStack, "materials", "الخامات والوحدات");
-            AddNav(sideStack, "prep", "وصفات التحضير");
-            AddNav(sideStack, "recipes", "وصفات المنتجات");
+            AddNav(sideStack, "materials", "الخامات والوحدات", "box");
+            AddNav(sideStack, "prep", "وصفات التحضير", "recipe");
+            AddNav(sideStack, "recipes", "وصفات المنتجات", "cart");
             AddGroup(sideStack, "النظام");
-            AddNav(sideStack, "archive", "الأرشيف");
-            AddNav(sideStack, "settings", "الإعدادات");
+            AddNav(sideStack, "archive", "الأرشيف", "archive");
+            AddNav(sideStack, "settings", "الإعدادات", "gear");
             side.Child = sideStack;
-            Grid.SetColumn(side, 0);
             root.Children.Add(side);
 
             var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-
             var header = new Grid { Margin = new Thickness(24, 18, 24, 12) };
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var titles = new StackPanel();
             titles.Children.Add(_title);
             titles.Children.Add(_sub);
             _flashBox.Background = Ui.BrPanel2; _flashBox.BorderBrush = Ui.BrAcc2; _flashBox.BorderThickness = new Thickness(1); _flashBox.Child = _flash;
             titles.Children.Add(_flashBox);
             header.Children.Add(titles);
-            _topRight.VerticalAlignment = VerticalAlignment.Top;
-            Grid.SetColumn(_topRight, 1);
-            header.Children.Add(_topRight);
             main.Children.Add(header);
-
-            var scroll = new ScrollViewer
-            {
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Padding = new Thickness(24, 4, 24, 32),
-                Content = _host
-            };
-            Grid.SetRow(scroll, 1);
-            main.Children.Add(scroll);
+            Grid.SetRow(_scroll, 1);
+            main.Children.Add(_scroll);
             Grid.SetColumn(main, 1);
             root.Children.Add(main);
-            return root;
+            return shell;
         }
 
         private void AddGroup(Panel panel, string text)
@@ -120,39 +236,48 @@ namespace IMenu.Inventory.App
             panel.Children.Add(t);
         }
 
-        private void AddNav(Panel panel, string route, string label)
+        private void AddNav(Panel panel, string route, string label, string icon)
         {
-            var b = Ui.Btn(label);
+            var b = Ui.Btn("");
             b.HorizontalContentAlignment = HorizontalAlignment.Right;
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.Margin = new Thickness(0, 1, 0, 1);
             b.Background = Brushes.Transparent;
             b.BorderBrush = Brushes.Transparent;
-            b.Foreground = Ui.BrDim;
             b.Click += (s, e) => Navigate(route);
+            b.MouseEnter += (s, e) => { if (_route != route) b.Background = Ui.BrPanel2; };
+            b.MouseLeave += (s, e) => { if (_route != route) b.Background = Brushes.Transparent; };
             _navButtons[route] = b;
+            _navInfo[route] = new[] { label, icon };
             panel.Children.Add(b);
+        }
+
+        private void PaintNav(string route, bool on)
+        {
+            var b = _navButtons[route];
+            var info = _navInfo[route];
+            var fg = on ? Ui.B(Color.FromRgb(4, 18, 15)) : Ui.BrDim;
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(Icons.Icon(info[1], 15, fg));
+            var t = Ui.T(info[0], 13, fg, on);
+            t.Margin = new Thickness(9, 0, 0, 0);
+            row.Children.Add(t);
+            b.Content = row;
+            b.Background = on ? Ui.BrAcc : Brushes.Transparent;
+            b.BorderBrush = on ? Ui.BrAcc : Brushes.Transparent;
         }
 
         public void Navigate(string route)
         {
             _route = route;
-            foreach (var kv in _navButtons)
-            {
-                var on = kv.Key == route;
-                kv.Value.Background = on ? Ui.B(Ui.Acc) : Brushes.Transparent;
-                kv.Value.Foreground = on ? Ui.B(Color.FromRgb(4, 18, 15)) : Ui.BrDim;
-                kv.Value.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
-                kv.Value.BorderBrush = on ? Ui.BrAcc : Brushes.Transparent;
-            }
-            _topRight.Children.Clear();
+            foreach (var kv in _navButtons) PaintNav(kv.Key, kv.Key == route);
             string title, sub;
             UIElement view;
             switch (route)
             {
                 case "count": title = "الجرد اليومي"; sub = "الفعلي اللي بتكتبه، والفرق عجز أو زيادة"; view = new DailyCountView(this).Build(); break;
                 case "monthly": title = "الجرد الشهري"; sub = "إقفال الشهر والرصيد الافتتاحي للشهر الجديد"; view = new MonthlyView(this).Build(); break;
-                case "sales": title = "المبيعات والاستهلاك"; sub = "الأوردرات الواردة من الكاشير والاستهلاك المحسوب منها"; view = new SalesView(this).Build(); break;
+                case "sales": title = "المبيعات والاستهلاك"; sub = "الأوردرات الواردة من الكاشير بالوردية والاستهلاك المحسوب منها"; view = new SalesView(this).Build(); break;
                 case "factory": title = "مخزن المصنع"; sub = "التوريدات وتشغيل الوصفات والتحويلات للمطعم"; view = new FactoryView(this).Build(); break;
                 case "transfers": title = "التحويلات للمطعم"; sub = "كل تحويل بيتخصم من المصنع ويتضاف للمطعم"; view = new TransfersView(this).Build(); break;
                 case "materials": title = "الخامات والوحدات"; sub = "الخامات الأساسية وخامات التشغيل"; view = new MaterialsView(this).Build(); break;
@@ -160,7 +285,7 @@ namespace IMenu.Inventory.App
                 case "recipes": title = "وصفات المنتجات"; sub = "كل منتج على الكاشير وكمية الخامات اللي بيسحبها"; view = new RecipesView(this).Build(); break;
                 case "archive": title = "الأرشيف"; sub = "كل جرد يومي وكل إقفال شهري محفوظين"; view = new ArchiveView(this).Build(); break;
                 case "settings": title = "الإعدادات"; sub = "ربط قاعدة الكاشير والفرع والنسخ الاحتياطي"; view = new SettingsView(this).Build(); break;
-                default: title = "الرئيسية"; sub = "ملخص النهاردة من الكاشير والمخازن"; view = new DashboardView(this).Build(); break;
+                default: title = "الرئيسية"; sub = "ملخص النهاردة من الكاشير والمخازن — شغال لحظياً على الشبكة"; view = new DashboardView(this).Build(); break;
             }
             _title.Text = title;
             _sub.Text = sub;
@@ -168,7 +293,19 @@ namespace IMenu.Inventory.App
             _flash.Text = fl ?? "";
             _flashBox.Visibility = string.IsNullOrEmpty(fl) ? Visibility.Collapsed : Visibility.Visible;
             _host.Content = view;
+            Anim.FadeSlide(view, 0, 12, 260);
+            RefreshChip();
             AppState.Save();
+        }
+
+        private void RefreshChip()
+        {
+            var s = AppState.State;
+            ShiftDay last = null;
+            foreach (var sh in s.Shifts.Values)
+                if (last == null || string.CompareOrdinal(sh.ClosedAt, last.ClosedAt) > 0) last = sh;
+            _chip.Text = last == null ? "مستني ورديات الكاشير" : "متصل بالكاشير • آخر وردية #" + last.ShiftNumber;
+            UpdateMaxIcon();
         }
 
         public void Refresh() { Navigate(_route); }
