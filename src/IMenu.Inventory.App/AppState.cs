@@ -11,6 +11,8 @@ namespace IMenu.Inventory.App
         public static InventoryState State { get; private set; }
         public static string DataDir { get; private set; }
         public static string DataFile { get; private set; }
+        /// <summary>One-line result of the last action, shown inline under the page title (no popups).</summary>
+        public static string Flash { get; set; }
 
         private static readonly JsonSerializerOptions Opts = new JsonSerializerOptions
         {

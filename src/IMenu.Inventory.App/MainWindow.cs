@@ -16,6 +16,8 @@ namespace IMenu.Inventory.App
         private readonly StackPanel _topRight = Ui.HStack();
         private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
         private string _route = "dashboard";
+        private readonly TextBlock _flash = Ui.T("", 12, Ui.BrAcc);
+        private readonly Border _flashBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
 
         public MainWindow()
         {
@@ -89,6 +91,8 @@ namespace IMenu.Inventory.App
             var titles = new StackPanel();
             titles.Children.Add(_title);
             titles.Children.Add(_sub);
+            _flashBox.Background = Ui.BrPanel2; _flashBox.BorderBrush = Ui.BrAcc2; _flashBox.BorderThickness = new Thickness(1); _flashBox.Child = _flash;
+            titles.Children.Add(_flashBox);
             header.Children.Add(titles);
             _topRight.VerticalAlignment = VerticalAlignment.Top;
             Grid.SetColumn(_topRight, 1);
@@ -147,19 +151,22 @@ namespace IMenu.Inventory.App
             switch (route)
             {
                 case "count": title = "الجرد اليومي"; sub = "الفعلي اللي بتكتبه، والفرق عجز أو زيادة"; view = new DailyCountView(this).Build(); break;
-                case "monthly": title = "الجرد الشهري"; sub = "إقفال الشهر والرصيد الافتتاحي للشهر الجديد"; view = new MonthlyView().Build(); break;
-                case "sales": title = "المبيعات والاستهلاك"; sub = "الأوردرات الواردة من الكاشير والاستهلاك المحسوب منها"; view = new SalesView().Build(); break;
+                case "monthly": title = "الجرد الشهري"; sub = "إقفال الشهر والرصيد الافتتاحي للشهر الجديد"; view = new MonthlyView(this).Build(); break;
+                case "sales": title = "المبيعات والاستهلاك"; sub = "الأوردرات الواردة من الكاشير والاستهلاك المحسوب منها"; view = new SalesView(this).Build(); break;
                 case "factory": title = "مخزن المصنع"; sub = "التوريدات وتشغيل الوصفات والتحويلات للمطعم"; view = new FactoryView(this).Build(); break;
-                case "transfers": title = "التحويلات للمطعم"; sub = "كل تحويل بيتخصم من المصنع ويتضاف للمطعم"; view = new TransfersView().Build(); break;
+                case "transfers": title = "التحويلات للمطعم"; sub = "كل تحويل بيتخصم من المصنع ويتضاف للمطعم"; view = new TransfersView(this).Build(); break;
                 case "materials": title = "الخامات والوحدات"; sub = "الخامات الأساسية وخامات التشغيل"; view = new MaterialsView(this).Build(); break;
-                case "prep": title = "وصفات التحضير"; sub = "خامات أساسية تتحول لخامات تشغيل في المصنع"; view = new PrepView().Build(); break;
+                case "prep": title = "وصفات التحضير"; sub = "خامات أساسية تتحول لخامات تشغيل في المصنع"; view = new PrepView(this).Build(); break;
                 case "recipes": title = "وصفات المنتجات"; sub = "كل منتج على الكاشير وكمية الخامات اللي بيسحبها"; view = new RecipesView(this).Build(); break;
-                case "archive": title = "الأرشيف"; sub = "كل جرد يومي وكل إقفال شهري محفوظين"; view = new ArchiveView().Build(); break;
+                case "archive": title = "الأرشيف"; sub = "كل جرد يومي وكل إقفال شهري محفوظين"; view = new ArchiveView(this).Build(); break;
                 case "settings": title = "الإعدادات"; sub = "ربط قاعدة الكاشير والفرع والنسخ الاحتياطي"; view = new SettingsView(this).Build(); break;
                 default: title = "الرئيسية"; sub = "ملخص النهاردة من الكاشير والمخازن"; view = new DashboardView(this).Build(); break;
             }
             _title.Text = title;
             _sub.Text = sub;
+            var fl = AppState.Flash; AppState.Flash = null;
+            _flash.Text = fl ?? "";
+            _flashBox.Visibility = string.IsNullOrEmpty(fl) ? Visibility.Collapsed : Visibility.Visible;
             _host.Content = view;
             AppState.Save();
         }

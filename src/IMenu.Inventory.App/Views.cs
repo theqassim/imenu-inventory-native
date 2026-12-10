@@ -53,6 +53,60 @@ namespace IMenu.Inventory.App
             t.HorizontalAlignment = HorizontalAlignment.Right;
             return t;
         }
+
+        /// <summary>Row of action buttons above a table.</summary>
+        public static WrapPanel Bar(params UIElement[] items)
+        {
+            var p = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+            foreach (var it in items)
+            {
+                var f = it as FrameworkElement;
+                if (f != null) f.Margin = new Thickness(0, 0, 8, 8);
+                p.Children.Add(it);
+            }
+            return p;
+        }
+
+        public static Button RowButton(string kind, string label, RoutedEventHandler onClick)
+        {
+            var b = Icons.With(kind, label, false, onClick, true);
+            b.HorizontalAlignment = HorizontalAlignment.Right;
+            return b;
+        }
+
+        public static UIElement PrintCount(MainWindow win, StoreKind store, string date, bool blank)
+        {
+            try
+            {
+                var pages = Printing.CountPages(AppState.State, store, date, blank);
+                var name = (blank ? "ورقة جرد فاضية - " : "ورقة جرد - ") + date + " - " +
+                           (store == StoreKind.Factory ? "المصنع" : "المطعم");
+                var path = Printing.SavePdf(pages, name);
+                AppState.Flash = "اتحفظ PDF في " + path;
+            }
+            catch (Exception ex)
+            {
+                AppState.Flash = "مش عارف أطلع الـ PDF: " + ex.Message;
+            }
+            win.Refresh();
+            return null;
+        }
+
+        public static UIElement PrintCountToPrinter(MainWindow win, StoreKind store, string date)
+        {
+            try
+            {
+                var pages = Printing.CountPages(AppState.State, store, date, false);
+                if (Printing.PrintPages(win, pages, "جرد " + date))
+                    AppState.Flash = "اتبعت للطابعة";
+            }
+            catch (Exception ex)
+            {
+                AppState.Flash = "الطباعة وقفت: " + ex.Message;
+            }
+            win.Refresh();
+            return null;
+        }
     }
 
     public class DashboardView
@@ -78,7 +132,7 @@ namespace IMenu.Inventory.App
             stores.Children.Add(Ui.T("المخازن", 14, Ui.BrTxt, true));
             stores.Children.Add(Line("قيمة مخزن المصنع", InvMath.Money(s, d.FactoryValue)));
             stores.Children.Add(Line("قيمة مخزن المطعم", InvMath.Money(s, d.RestaurantValue)));
-            stores.Children.Add(Line("هالك النهاردة", InvMath.Money(s, d.WasteValue)));
+            stores.Children.Add(Line("هالك النهاردة", InvMath.Money(s, d.WasteValue), Ui.BrWarn));
             mid.Children.Add(Ui.Card(stores));
 
             var alerts = new StackPanel();
@@ -92,6 +146,14 @@ namespace IMenu.Inventory.App
                 alerts.Children.Add(Line(d.NoRecipe.Count + " منتج من غير وصفة", "مش بيسحب خامات", Ui.BrBad));
             mid.Children.Add(Ui.Card(alerts));
             root.Children.Add(mid);
+
+            var quick = V.Bar(
+                Icons.With("cart", "تحديث من الكاشير", false, (a, b) => { Entry.PullFromCashier(_win); _win.Refresh(); }),
+                Icons.With("transfer", "تحويل للمطعم", false, (a, b) => { if (Entry.Transfer(_win)) _win.Refresh(); }),
+                Icons.With("box", "توريد للمصنع", false, (a, b) => { if (Entry.Supply(_win)) _win.Refresh(); }),
+                Icons.With("waste", "تسجيل هالك", false, (a, b) => { if (Entry.Waste(_win, StoreKind.Restaurant)) _win.Refresh(); }));
+            quick.Margin = new Thickness(0, 14, 0, 0);
+            root.Children.Add(quick);
             return root;
         }
 
@@ -114,8 +176,7 @@ namespace IMenu.Inventory.App
         private StoreKind _store = StoreKind.Restaurant;
         private string _date = InvMath.Today();
         private readonly Dictionary<string, TextBox> _inputs = new Dictionary<string, TextBox>();
-        private readonly StackPanel _table = new StackPanel();
-        private readonly TextBlock _totals = Ui.T("", 13, Ui.BrDim);
+        private readonly TextBlock _notice = Ui.T("", 12, Ui.BrBad);
 
         public DailyCountView(MainWindow win) { _win = win; }
 
@@ -123,17 +184,23 @@ namespace IMenu.Inventory.App
         {
             var s = V.S;
             var root = new StackPanel();
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-            var storeBtn = Ui.Btn(_store == StoreKind.Restaurant ? "المطعم" : "المصنع", true, (a, b) =>
-            {
-                _store = _store == StoreKind.Restaurant ? StoreKind.Factory : StoreKind.Restaurant;
-                _win.Refresh();
-            });
-            bar.Children.Add(storeBtn);
-            var save = Ui.Btn("حفظ الجرد", true, (a, b) => SaveCount());
-            save.Margin = new Thickness(8, 0, 0, 0);
-            bar.Children.Add(save);
+
+            var bar = V.Bar(
+                Ui.Btn(_store == StoreKind.Restaurant ? "المطعم" : "المصنع", true, (a, b) =>
+                {
+                    _store = _store == StoreKind.Restaurant ? StoreKind.Factory : StoreKind.Restaurant;
+                    _win.Refresh();
+                }),
+                Icons.With("save", "حفظ الجرد", true, (a, b) => SaveCount()),
+                Icons.With("waste", "تسجيل هالك", false, (a, b) =>
+                {
+                    if (Entry.Waste(_win, _store)) _win.Refresh();
+                }),
+                Icons.With("pdf", "طباعة PDF", false, (a, b) => V.PrintCount(_win, _store, _date, false)),
+                Icons.With("print", "طابعة", false, (a, b) => V.PrintCountToPrinter(_win, _store, _date)),
+                Icons.With("edit", "ورقة جرد فاضية", false, (a, b) => V.PrintCount(_win, _store, _date, true)));
             root.Children.Add(bar);
+            root.Children.Add(_notice);
 
             if (s.Materials.Count == 0)
             {
@@ -181,9 +248,7 @@ namespace IMenu.Inventory.App
             var card = new StackPanel();
             card.Children.Add(Ui.T("جرد " + (_store == StoreKind.Restaurant ? "المطعم" : "المصنع") + " — " + _date, 14, Ui.BrTxt, true));
             card.Children.Add(grid);
-            card.Children.Add(_totals);
-            _table.Children.Add(Ui.Card(card));
-            root.Children.Add(_table);
+            root.Children.Add(Ui.Card(card));
 
             var received = ReceivedPanel(s, _date);
             if (received != null) root.Children.Add(received);
@@ -227,7 +292,9 @@ namespace IMenu.Inventory.App
                 stack.Children.Add(grid);
                 if (!string.IsNullOrEmpty(day.Notes)) stack.Children.Add(Ui.T(day.Notes, 12, Ui.BrMute));
             }
-            return Ui.Card(stack);
+            var card = Ui.Card(stack);
+            card.Margin = new Thickness(0, 12, 0, 0);
+            return card;
         }
 
         private void SaveCount()
@@ -238,10 +305,16 @@ namespace IMenu.Inventory.App
                 double v;
                 if (double.TryParse(kv.Value.Text, out v)) actuals[kv.Key] = v;
             }
-            if (actuals.Count == 0) { MessageBox.Show("اكتب الفعلي لخامة واحدة على الأقل"); return; }
+            if (actuals.Count == 0)
+            {
+                _notice.Text = "اكتب الفعلي لخامة واحدة على الأقل";
+                _notice.Foreground = Ui.BrBad;
+                return;
+            }
             var day = InvMath.SaveCount(V.S, _store, _date, actuals, "");
             AppState.Save();
-            MessageBox.Show("اتحفظ الجرد. عجز " + InvMath.FmtNum(Math.Abs(day.Totals.Shortage)) + " وزيادة " + InvMath.FmtNum(day.Totals.Surplus));
+            AppState.Flash = "اتحفظ الجرد — عجز " + InvMath.Money(V.S, Math.Abs(day.Totals.Shortage)) +
+                             " وزيادة " + InvMath.Money(V.S, day.Totals.Surplus);
             _win.Refresh();
         }
     }
@@ -250,10 +323,18 @@ namespace IMenu.Inventory.App
     {
         private readonly MainWindow _win;
         public FactoryView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
+
+            root.Children.Add(V.Bar(
+                Icons.With("box", "توريد جديد", true, (a, b) => { if (Entry.Supply(_win)) _win.Refresh(); }),
+                Icons.With("recipe", "تشغيل وصفة تحضير", false, (a, b) => { if (Entry.RunPrepPicker(_win)) _win.Refresh(); }),
+                Icons.With("transfer", "تحويل للمطعم", false, (a, b) => { if (Entry.Transfer(_win)) _win.Refresh(); }),
+                Icons.With("waste", "تسجيل هالك", false, (a, b) => { if (Entry.Waste(_win, StoreKind.Factory)) _win.Refresh(); })));
+
             var grid = V.Rows("الخامة", "النوع", "الرصيد", "السعر", "القيمة");
             int i = 1;
             foreach (var m in s.Materials)
@@ -270,6 +351,27 @@ namespace IMenu.Inventory.App
             card.Children.Add(Ui.T("أرصدة المصنع", 14, Ui.BrTxt, true));
             card.Children.Add(grid);
             root.Children.Add(Ui.Card(card));
+
+            var supplies = s.Movements.Where(m => m.Kind == "supply").OrderByDescending(m => m.Ts).Take(10).ToList();
+            if (supplies.Count > 0)
+            {
+                var g2 = V.Rows("التاريخ", "الخامة", "الكمية", "المورد");
+                int j = 1;
+                foreach (var mv in supplies)
+                {
+                    var m = InvMath.Material(s, mv.MaterialId);
+                    V.AddRow(g2, j++, V.Cell(mv.Date), V.Cell(m != null ? m.Name : "", null, false, true),
+                        V.Cell("+" + InvMath.FmtQty(s, m, mv.Qty), Ui.BrAcc, true), V.Cell(string.IsNullOrEmpty(mv.Reason) ? "—" : mv.Reason));
+                }
+                var c2 = new StackPanel();
+                var t2 = Ui.T("آخر التوريدات", 14, Ui.BrTxt, true);
+                t2.Margin = new Thickness(0, 0, 0, 6);
+                c2.Children.Add(t2);
+                c2.Children.Add(g2);
+                var card2 = Ui.Card(c2);
+                card2.Margin = new Thickness(0, 12, 0, 0);
+                root.Children.Add(card2);
+            }
             return root;
         }
     }
@@ -278,21 +380,35 @@ namespace IMenu.Inventory.App
     {
         private readonly MainWindow _win;
         public MaterialsView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
-            var grid = V.Rows("الخامة", "النوع", "الوحدة", "السعر", "حد التنبيه", "المصنع", "المطعم");
+            root.Children.Add(V.Bar(
+                Icons.With("plus", "خامة جديدة", true, (a, b) => { if (Entry.Material(_win, null)) _win.Refresh(); }),
+                Icons.With("unit", "الوحدات", false, (a, b) =>
+                {
+                    string picked;
+                    UnitPickerDialog.Show(_win, null, out picked);
+                    _win.Refresh();
+                })));
+
+            var grid = V.Rows("الخامة", "النوع", "الوحدة", "السعر", "الفقد", "المصنع", "المطعم", "");
             int i = 1;
             foreach (var m in s.Materials)
+            {
+                var id = m.Id;
                 V.AddRow(grid, i++,
                     V.Cell(m.Name, null, false, true),
                     V.Cell(m.IsOperating ? "تشغيلية" : "أساسية", m.IsOperating ? Ui.BrAcc : Ui.BrDim),
                     V.Cell(InvMath.UnitLabel(s, m)),
                     V.Cell(InvMath.FmtNum(m.Price), null, true),
-                    V.Cell(InvMath.FmtNum(m.Alert), null, true),
+                    V.Cell(m.LossPct > 0 ? InvMath.FmtNum(m.LossPct) + "%" : "—", Ui.BrDim, true),
                     V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Factory)), null, true),
-                    V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Restaurant)), null, true));
+                    V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Restaurant)), null, true),
+                    V.RowButton("edit", "", (a, b) => { if (Entry.Material(_win, id)) _win.Refresh(); }));
+            }
             var card = new StackPanel();
             card.Children.Add(Ui.T("الخامات", 14, Ui.BrTxt, true));
             card.Children.Add(grid);
@@ -303,21 +419,48 @@ namespace IMenu.Inventory.App
 
     public class PrepView
     {
+        private readonly MainWindow _win;
+        public PrepView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
+            root.Children.Add(V.Bar(
+                Icons.With("plus", "وصفة تحضير جديدة", true, (a, b) => { if (Entry.PrepRecipe(_win, null)) _win.Refresh(); })));
+
+            if (s.PrepRecipes.Count == 0)
+                root.Children.Add(Ui.Card(Ui.T("لسه مفيش وصفات تحضير — التومية وأمثالها بتتعمل هنا من الخامات الأساسية", 13, Ui.BrMute)));
+
             foreach (var r in s.PrepRecipes)
             {
                 var stack = new StackPanel();
+                var head = new Grid();
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var outMat = InvMath.Material(s, r.OutputMaterialId);
-                stack.Children.Add(Ui.T(r.Name + " — بتطلع " + InvMath.FmtQty(s, outMat, r.OutputQty), 14, Ui.BrTxt, true));
+                var title = Ui.T(r.Name + " — بتطلع " + InvMath.FmtQty(s, outMat, r.OutputQty), 14, Ui.BrTxt, true);
+                head.Children.Add(title);
+                var actions = new StackPanel { Orientation = Orientation.Horizontal };
+                var id = r.Id;
+                var run = Icons.With("check", "تشغيل", true, (a, b) => { if (Entry.RunPrep(_win, id)) _win.Refresh(); }, true);
+                run.Margin = new Thickness(6, 0, 0, 0);
+                actions.Children.Add(Icons.With("edit", "تعديل", false, (a, b) => { if (Entry.PrepRecipe(_win, id)) _win.Refresh(); }, true));
+                actions.Children.Add(run);
+                Grid.SetColumn(actions, 1);
+                head.Children.Add(actions);
+                stack.Children.Add(head);
                 foreach (var inp in r.Inputs)
                 {
                     var m = InvMath.Material(s, inp.MaterialId);
-                    stack.Children.Add(Ui.T("• " + (m != null ? m.Name : "") + "  " + InvMath.FmtNum(inp.Qty), 12, Ui.BrDim));
+                    var line = Ui.T("• " + (m != null ? m.Name : "") + "  " + InvMath.FmtNum(inp.Qty) +
+                                    (inp.LossPct.HasValue ? "  (فقد " + InvMath.FmtNum(inp.LossPct.Value) + "%)" : ""), 12, Ui.BrDim);
+                    line.Margin = new Thickness(0, 4, 0, 0);
+                    stack.Children.Add(line);
                 }
-                root.Children.Add(Ui.Card(stack));
+                var card = Ui.Card(stack);
+                card.Margin = new Thickness(0, 0, 0, 10);
+                root.Children.Add(card);
             }
             return root;
         }
@@ -327,11 +470,22 @@ namespace IMenu.Inventory.App
     {
         private readonly MainWindow _win;
         public RecipesView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
-            var grid = V.Rows("المنتج", "السعر", "الوصفة", "الحالة");
+            root.Children.Add(V.Bar(
+                Icons.With("cart", "تحديث من الكاشير", true, (a, b) => { Entry.PullFromCashier(_win); _win.Refresh(); }),
+                Icons.With("recipe", "مقترحات الكاشير (" + s.Suggestions.Count + ")", false, (a, b) =>
+                {
+                    if (Entry.Suggestions(_win)) _win.Refresh();
+                })));
+
+            if (s.Products.Count == 0)
+                root.Children.Add(Ui.Card(Ui.T("لسه مفيش منتجات — اضغط \"تحديث من الكاشير\" وتقرا منتجات الكاشير", 13, Ui.BrMute)));
+
+            var grid = V.Rows("المنتج", "السعر", "الوصفة", "الحالة", "");
             int i = 1;
             foreach (var p in s.Products)
             {
@@ -341,11 +495,13 @@ namespace IMenu.Inventory.App
                     var m = InvMath.Material(s, l.MaterialId);
                     return (m != null ? m.Name : "") + " " + InvMath.FmtNum(l.Qty);
                 }));
+                var pid = p.Id;
                 V.AddRow(grid, i++,
                     V.Cell(p.Name, null, false, true),
                     V.Cell(InvMath.FmtNum(p.Price), null, true),
                     V.Cell(lines, Ui.BrDim),
-                    V.Cell(rec == null ? "من غير وصفة" : "مربوط", rec == null ? Ui.BrBad : Ui.BrAcc));
+                    V.Cell(rec == null ? "من غير وصفة" : "مربوط", rec == null ? Ui.BrBad : Ui.BrAcc),
+                    V.RowButton("edit", "", (a, b) => { if (Entry.ProductRecipe(_win, pid)) _win.Refresh(); }));
             }
             var card = new StackPanel();
             card.Children.Add(Ui.T("منتجات الكاشير", 14, Ui.BrTxt, true));
@@ -357,13 +513,19 @@ namespace IMenu.Inventory.App
 
     public class TransfersView
     {
+        private readonly MainWindow _win;
+        public TransfersView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
+            root.Children.Add(V.Bar(
+                Icons.With("transfer", "تحويل جديد", true, (a, b) => { if (Entry.Transfer(_win)) _win.Refresh(); })));
+
             var grid = V.Rows("التاريخ", "الخامة", "الكمية", "القيمة");
             int i = 1;
-            foreach (var mv in s.Movements.Where(x => x.Kind == "transfer" && x.Store == StoreKind.Restaurant).OrderByDescending(x => x.Date).Take(80))
+            foreach (var mv in s.Movements.Where(x => x.Kind == "transfer" && x.Store == StoreKind.Restaurant).OrderByDescending(x => x.Ts).Take(80))
             {
                 var m = InvMath.Material(s, mv.MaterialId);
                 V.AddRow(grid, i++, V.Cell(mv.Date), V.Cell(m != null ? m.Name : "", null, false, true),
@@ -379,11 +541,17 @@ namespace IMenu.Inventory.App
 
     public class SalesView
     {
+        private readonly MainWindow _win;
+        public SalesView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var date = InvMath.Today();
             var root = new StackPanel();
+            root.Children.Add(V.Bar(
+                Icons.With("cart", "تحديث من الكاشير", true, (a, b) => { Entry.PullFromCashier(_win); _win.Refresh(); })));
+
             var cons = s.Movements.Where(m => m.Date == date && (m.Kind == "sale" || m.Kind == "saleReturn"))
                                    .GroupBy(m => m.MaterialId)
                                    .Select(g => new { id = g.Key, qty = -g.Sum(x => x.Qty) }).ToList();
@@ -396,23 +564,74 @@ namespace IMenu.Inventory.App
                     V.Cell(InvMath.FmtQty(s, m, c.qty), null, true),
                     V.Cell(InvMath.Money(s, c.qty * (m != null ? m.Price : 0)), null, true));
             }
+            if (cons.Count == 0)
+                grid.Children.Add(new TextBlock());
+
             var sales = InvMath.SalesDay(s, date);
             var card = new StackPanel();
             card.Children.Add(Ui.T("مبيعات النهاردة " + InvMath.Money(s, sales.Total) + " — " + sales.Count + " أوردر", 14, Ui.BrTxt, true));
             card.Children.Add(grid);
             root.Children.Add(Ui.Card(card));
+
+            var waste = s.Movements.Where(m => m.Date == date && m.Kind == "waste").ToList();
+            if (waste.Count > 0)
+            {
+                var wg = V.Rows("الخامة", "المخزن", "الكمية", "السبب");
+                int j = 1;
+                foreach (var w in waste)
+                {
+                    var m = InvMath.Material(s, w.MaterialId);
+                    V.AddRow(wg, j++, V.Cell(m != null ? m.Name : "", null, false, true),
+                        V.Cell(w.Store == StoreKind.Factory ? "المصنع" : "المطعم"),
+                        V.Cell(InvMath.FmtQty(s, m, Math.Abs(w.Qty)), Ui.BrWarn, true),
+                        V.Cell(string.IsNullOrEmpty(w.Reason) ? "—" : w.Reason));
+                }
+                var wc = new StackPanel();
+                var wt = Ui.T("هالك النهاردة", 14, Ui.BrTxt, true);
+                wt.Margin = new Thickness(0, 0, 0, 6);
+                wc.Children.Add(wt);
+                wc.Children.Add(wg);
+                var wcard = Ui.Card(wc);
+                wcard.Margin = new Thickness(0, 12, 0, 0);
+                root.Children.Add(wcard);
+            }
             return root;
         }
     }
 
     public class MonthlyView
     {
+        private readonly MainWindow _win;
+        public MonthlyView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var month = InvMath.Today().Substring(0, 7);
             var mc = InvMath.MonthlyClose(s, month);
             var root = new StackPanel();
+            root.Children.Add(V.Bar(
+                Icons.With("pdf", "طباعة PDF", true, (a, b) =>
+                {
+                    try
+                    {
+                        var path = Printing.SavePdf(Printing.MonthPages(AppState.State, month), "جرد شهري - " + month);
+                        AppState.Flash = "اتحفظ PDF في " + path;
+                    }
+                    catch (Exception ex) { AppState.Flash = "مش عارف أطلع الـ PDF: " + ex.Message; }
+                    _win.Refresh();
+                }),
+                Icons.With("print", "طابعة", false, (a, b) =>
+                {
+                    try
+                    {
+                        if (Printing.PrintPages(_win, Printing.MonthPages(AppState.State, month), "جرد شهري " + month))
+                            AppState.Flash = "اتبعت للطابعة";
+                    }
+                    catch (Exception ex) { AppState.Flash = "الطباعة وقفت: " + ex.Message; }
+                    _win.Refresh();
+                })));
+
             var g = new UniformGrid { Columns = 2 };
             foreach (var store in new[] { StoreKind.Restaurant, StoreKind.Factory })
             {
@@ -429,20 +648,26 @@ namespace IMenu.Inventory.App
 
     public class ArchiveView
     {
+        private readonly MainWindow _win;
+        public ArchiveView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
-            var grid = V.Rows("التاريخ", "النوع", "البنود", "عجز", "زيادة");
+            var grid = V.Rows("التاريخ", "النوع", "البنود", "عجز", "زيادة", "");
             int i = 1;
             foreach (var date in s.Counts.Keys.OrderByDescending(x => x))
             {
                 foreach (var kv in s.Counts[date])
                 {
-                    V.AddRow(grid, i++, V.Cell(date, null, false, true), V.Cell(kv.Key == "factory" ? "المصنع" : "المطعم"),
+                    var store = kv.Key == "factory" ? StoreKind.Factory : StoreKind.Restaurant;
+                    var d = date;
+                    V.AddRow(grid, i++, V.Cell(date, null, false, true), V.Cell(store == StoreKind.Factory ? "المصنع" : "المطعم"),
                         V.Cell(kv.Value.Totals.Counted + " / " + kv.Value.Totals.Items, null, true),
                         V.Cell(InvMath.FmtNum(Math.Abs(kv.Value.Totals.Shortage)), Ui.BrBad, true),
-                        V.Cell(InvMath.FmtNum(kv.Value.Totals.Surplus), Ui.BrAcc, true));
+                        V.Cell(InvMath.FmtNum(kv.Value.Totals.Surplus), Ui.BrAcc, true),
+                        V.RowButton("pdf", "PDF", (a, b) => V.PrintCount(_win, store, d, false)));
                 }
             }
             var card = new StackPanel();
@@ -457,12 +682,13 @@ namespace IMenu.Inventory.App
     {
         private readonly MainWindow _win;
         public SettingsView(MainWindow win) { _win = win; }
+
         public UIElement Build()
         {
             var s = V.S;
             var root = new StackPanel();
             var stack = new StackPanel();
-            stack.Children.Add(Ui.T("مسار قاعدة بيانات الكاشير", 11, Ui.BrMute));
+            stack.Children.Add(Ui.T("مسار قاعدة بيانات الكاشير (قراءة فقط)", 11, Ui.BrMute));
             var path = new TextBox
             {
                 Text = s.Settings.CashierDbPath ?? "",
@@ -471,13 +697,28 @@ namespace IMenu.Inventory.App
             };
             stack.Children.Add(path);
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            row.Children.Add(Ui.Btn("حفظ", true, (a, b) =>
+            row.Children.Add(Icons.With("save", "حفظ", true, (a, b) =>
             {
                 s.Settings.CashierDbPath = path.Text.Trim();
                 AppState.Save();
-                MessageBox.Show("اتحفظ");
+                AppState.Flash = "اتحفظ المسار";
+                _win.Refresh();
             }));
-            var demo = Ui.Btn("تحميل بيانات تجريبية", false, (a, b) => { AppState.ResetToDemo(); _win.Refresh(); });
+            var pull = Icons.With("cart", "تحديث من الكاشير", false, (a, b) =>
+            {
+                s.Settings.CashierDbPath = path.Text.Trim();
+                AppState.Save();
+                Entry.PullFromCashier(_win);
+                _win.Refresh();
+            });
+            pull.Margin = new Thickness(8, 0, 0, 0);
+            row.Children.Add(pull);
+            var demo = Icons.With("box", "بيانات تجريبية", false, (a, b) =>
+            {
+                AppState.ResetToDemo();
+                AppState.Flash = "اتحمّلت بيانات تجريبية";
+                _win.Refresh();
+            });
             demo.Margin = new Thickness(8, 0, 0, 0);
             row.Children.Add(demo);
             stack.Children.Add(row);
@@ -501,21 +742,27 @@ namespace IMenu.Inventory.App
             sync.Children.Add(com);
 
             var srow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            srow.Children.Add(Ui.Btn("حفظ وإعادة التشغيل", true, (a, b) =>
+            srow.Children.Add(Icons.With("save", "حفظ وإعادة التشغيل", true, (a, b) =>
             {
                 s.Settings.SyncDisplayName = name.Text.Trim();
                 s.Settings.SyncPairKey = pair.Text.Trim();
                 s.Settings.BtComPort = com.Text.Trim();
                 AppState.Save();
                 SyncService.Start();
-                MessageBox.Show("اتحفظ. " + SyncService.Status);
+                AppState.Flash = "اتحفظ. " + SyncService.Status;
                 _win.Refresh();
             }));
-            var fw = Ui.Btn("فتح البورت في الفايروول", false, (a, b) => MessageBox.Show(SyncService.AddFirewallRules()));
+            var fw = Icons.With("check", "فتح البورت في الفايروول", false, (a, b) =>
+            {
+                AppState.Flash = SyncService.AddFirewallRules();
+                _win.Refresh();
+            });
             fw.Margin = new Thickness(8, 0, 0, 0);
             srow.Children.Add(fw);
             sync.Children.Add(srow);
-            root.Children.Add(Ui.Card(sync));
+            var syncCard = Ui.Card(sync);
+            syncCard.Margin = new Thickness(0, 12, 0, 0);
+            root.Children.Add(syncCard);
             return root;
         }
     }
