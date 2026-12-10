@@ -21,10 +21,21 @@ That publishes to `dist\IMenuInventory\IMenuInventory.exe`. It needs the .NET SD
 `%APPDATA%\IMenuInventory\inventory-data.json`, with a backup every minute in `backups\`
 (last 5 kept). The cashier's `i-smart-menu.db` is only ever read, from a temporary copy.
 
+## Phone sync (laptop side)
+
+Implements the phone contract exactly: UDP responder on 41235 for `INV_DISCOVER`, plain-socket HTTP on
+41235 for `GET /api/inventory/ping` and `POST /api/inventory/stocktake`, and Bluetooth SPP over a paired
+COM port when there is no network. One stored document per `day_key`, replaced only by a newer `rev`,
+so the same day never lands twice. Received days live beside the app's data with their source and
+received time and are shown in the daily stocktake screen; they are not merged into the laptop's own
+movements, so the two never double-count.
+
+Run `open-firewall.cmd` once as administrator so the phone can reach port 41235 on private networks.
+
 ## State
 
 - Shell, dashboard, daily stocktake (both stores, live shortage/surplus), factory balances,
   materials, prep recipes, product recipes, transfers, sales/consumption, monthly close,
   archive and settings all build and are wired to the same calculations as the approved screens.
-- Next: entry dialogs (supply, transfer, waste, material/recipe editors, unit picker),
-  PDF printing, and the LAN sync receiver (Bluetooth fallback) for the phone's daily stocktake.
+- Phone sync receiver (LAN + Bluetooth SPP) is in and compiled for both targets.
+- Next: entry dialogs (supply, transfer, waste, material/recipe editors, unit picker) and PDF printing.

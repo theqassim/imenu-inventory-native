@@ -13,6 +13,7 @@ namespace IMenu.Inventory.App
             base.OnStartup(e);
             AppState.Init();
             Ui.Init();
+            SyncService.Start();
             var win = new MainWindow();
             MainWindow = win;
             win.Show();
@@ -20,6 +21,7 @@ namespace IMenu.Inventory.App
             _backup = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
             _backup.Tick += (s, a) => AppState.Backup();
             _backup.Start();
+            Exit += (s2, e2) => SyncService.Stop();
         }
     }
 }

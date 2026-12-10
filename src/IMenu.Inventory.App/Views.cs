@@ -184,7 +184,50 @@ namespace IMenu.Inventory.App
             card.Children.Add(_totals);
             _table.Children.Add(Ui.Card(card));
             root.Children.Add(_table);
+
+            var received = ReceivedPanel(s, _date);
+            if (received != null) root.Children.Add(received);
             return root;
+        }
+
+        /// <summary>The day as it arrived from the phone: stored beside our own data, never merged into it.</summary>
+        private UIElement ReceivedPanel(InventoryState s, string date)
+        {
+            var days = new List<ReceivedDay>();
+            foreach (var kv in s.Received)
+                if (kv.Value.Date == date) days.Add(kv.Value);
+            if (days.Count == 0) return null;
+
+            var stack = new StackPanel();
+            stack.Children.Add(Ui.T("جاي من الموبايل", 14, Ui.BrTxt, true));
+            foreach (var day in days)
+            {
+                var line = Ui.T("شيفت " + (string.IsNullOrEmpty(day.Shift) ? "—" : day.Shift) +
+                                " • " + day.RowsCount + " بند (" + day.QtyRows + " بمقاس)" +
+                                " • وصل " + day.ReceivedAt.ToString("dd/MM HH:mm") +
+                                " • " + (day.Source == "bluetooth" ? "بلوتوث" : "واي فاي") +
+                                " • نسخة " + day.Rev, 12, Ui.BrDim);
+                line.Margin = new Thickness(0, 4, 0, 8);
+                stack.Children.Add(line);
+
+                var grid = V.Rows("الخامة", "العد", "وارد", "هالك", "قبل", "الفرق");
+                int i = 1;
+                foreach (var row in day.Rows)
+                {
+                    var diff = row.Diff;
+                    V.AddRow(grid, i++,
+                        V.Cell(row.Name, null, false, true),
+                        V.Cell(row.Qty.HasValue ? InvMath.FmtNum(row.Qty.Value) : "—", null, true),
+                        V.Cell(row.Added.HasValue && row.Added.Value != 0 ? "+" + InvMath.FmtNum(row.Added.Value) : "—", Ui.BrAcc, true),
+                        V.Cell(row.Waste.HasValue && row.Waste.Value != 0 ? "-" + InvMath.FmtNum(row.Waste.Value) : "—", Ui.BrWarn, true),
+                        V.Cell(row.Prev.HasValue ? InvMath.FmtNum(row.Prev.Value) : "—", null, true),
+                        V.Cell(diff.HasValue ? (diff.Value > 0 ? "+" : "") + InvMath.FmtNum(diff.Value) : "—",
+                               diff.HasValue && diff.Value < 0 ? Ui.BrBad : diff.HasValue && diff.Value > 0 ? Ui.BrAcc : Ui.BrMute, true));
+                }
+                stack.Children.Add(grid);
+                if (!string.IsNullOrEmpty(day.Notes)) stack.Children.Add(Ui.T(day.Notes, 12, Ui.BrMute));
+            }
+            return Ui.Card(stack);
         }
 
         private void SaveCount()
@@ -439,6 +482,40 @@ namespace IMenu.Inventory.App
             row.Children.Add(demo);
             stack.Children.Add(row);
             root.Children.Add(Ui.Card(stack));
+
+            var sync = new StackPanel();
+            sync.Children.Add(Ui.T("استقبال الجرد من الموبايل", 14, Ui.BrTxt, true));
+            sync.Children.Add(Ui.T("الحالة: " + SyncService.Status, 12, Ui.BrDim));
+            sync.Children.Add(Ui.T("آخر استقبال: " + (s.Settings.LastPhoneReceiveAt.HasValue ? s.Settings.LastPhoneReceiveAt.Value.ToString("dd/MM/yyyy HH:mm") : "لسه مفيش"), 12, Ui.BrDim));
+
+            sync.Children.Add(Ui.T("اسم الجهاز على الشبكة", 11, Ui.BrMute));
+            var name = new TextBox { Text = s.Settings.SyncDisplayName ?? "LAB-PC", Background = Ui.BrBg2, Foreground = Ui.BrTxt, BorderBrush = Ui.BrLine, Padding = new Thickness(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight };
+            sync.Children.Add(name);
+
+            sync.Children.Add(Ui.T("كود الربط (اختياري — سيبه فاضي وكل جهاز على الشبكة هيتبعت)", 11, Ui.BrMute));
+            var pair = new TextBox { Text = s.Settings.SyncPairKey ?? "", Background = Ui.BrBg2, Foreground = Ui.BrTxt, BorderBrush = Ui.BrLine, Padding = new Thickness(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight };
+            sync.Children.Add(pair);
+
+            sync.Children.Add(Ui.T("منفذ البلوتوث (COM) لو الموبايل هيبعت من غير شبكة", 11, Ui.BrMute));
+            var com = new TextBox { Text = s.Settings.BtComPort ?? "", Background = Ui.BrBg2, Foreground = Ui.BrTxt, BorderBrush = Ui.BrLine, Padding = new Thickness(8, 6, 8, 6), FlowDirection = FlowDirection.LeftToRight };
+            sync.Children.Add(com);
+
+            var srow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            srow.Children.Add(Ui.Btn("حفظ وإعادة التشغيل", true, (a, b) =>
+            {
+                s.Settings.SyncDisplayName = name.Text.Trim();
+                s.Settings.SyncPairKey = pair.Text.Trim();
+                s.Settings.BtComPort = com.Text.Trim();
+                AppState.Save();
+                SyncService.Start();
+                MessageBox.Show("اتحفظ. " + SyncService.Status);
+                _win.Refresh();
+            }));
+            var fw = Ui.Btn("فتح البورت في الفايروول", false, (a, b) => MessageBox.Show(SyncService.AddFirewallRules()));
+            fw.Margin = new Thickness(8, 0, 0, 0);
+            srow.Children.Add(fw);
+            sync.Children.Add(srow);
+            root.Children.Add(Ui.Card(sync));
             return root;
         }
     }

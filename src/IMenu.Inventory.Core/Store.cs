@@ -144,6 +144,13 @@ namespace IMenu.Inventory.Core
         public string Currency { get; set; } = "ج.م";
         public string Theme { get; set; } = "dark";
         public DateTime? LastSyncAt { get; set; }
+
+        // phone sync (local network first, Bluetooth only when there is no network)
+        public bool SyncEnabled { get; set; } = true;
+        public string SyncDisplayName { get; set; } = "LAB-PC";
+        public string SyncPairKey { get; set; } = "";
+        public string BtComPort { get; set; } = "";
+        public DateTime? LastPhoneReceiveAt { get; set; }
     }
 
     public class InventoryState
@@ -160,6 +167,9 @@ namespace IMenu.Inventory.Core
         public Dictionary<string, Dictionary<string, CountDay>> Counts { get; set; } = new Dictionary<string, Dictionary<string, CountDay>>();
         public Dictionary<string, CountDay> MonthCloses { get; set; } = new Dictionary<string, CountDay>();
         public SyncState Sync { get; set; } = new SyncState();
+
+        /// <summary>Daily stocktakes received from the phone, one per day_key.</summary>
+        public Dictionary<string, ReceivedDay> Received { get; set; } = new Dictionary<string, ReceivedDay>();
 
         public static InventoryState CreateEmpty()
         {
