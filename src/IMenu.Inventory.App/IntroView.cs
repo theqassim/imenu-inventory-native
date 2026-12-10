@@ -49,6 +49,8 @@ namespace IMenu.Inventory.App
         private int _anim;
         private int _lastClick;
         private bool _dismissing;
+        private bool _pressActed;
+        private int _pressAt;
         private bool _entranceDone;
         private double _pageWidth = 1124;
 
@@ -164,7 +166,11 @@ namespace IMenu.Inventory.App
                 BorderThickness = new Thickness(1), Foreground = Ui.BrOnAcc, Cursor = Cursors.Hand,
                 Template = Ui.RoundTemplate(10), Focusable = true
             };
-            _primary.Click += (s, e) => Next();
+            // The press is the action. A first click can be spent on focus or on the window becoming
+            // active, and a button that needs two presses is a broken button; the latch makes sure the
+            // press and the click that follows it are still one action, even when the press is held.
+            _primary.PreviewMouseLeftButtonDown += (s, e) => { _pressActed = true; _pressAt = Environment.TickCount; Press(PressKind.Next); };
+            _primary.Click += (s, e) => { if (SwallowClick()) return; Press(PressKind.Next); };
             _ghost = new Button
             {
                 Height = 40, Padding = new Thickness(20, 0, 20, 0), Background = Ui.BrPanel2, BorderBrush = Ui.BrLine,
@@ -172,7 +178,8 @@ namespace IMenu.Inventory.App
                 Template = Ui.RoundTemplate(10), Focusable = true, Margin = new Thickness(12, 0, 0, 0)
             };
             _ghost.Content = Ui.T("تخطي", 13, Ui.BrTxt);
-            _ghost.Click += (s, e) => Finish();
+            _ghost.PreviewMouseLeftButtonDown += (s, e) => { _pressActed = true; _pressAt = Environment.TickCount; Press(PressKind.Skip); };
+            _ghost.Click += (s, e) => { if (SwallowClick()) return; Press(PressKind.Skip); };
             row.Children.Add(_primary);
             row.Children.Add(_ghost);
             return row;
@@ -381,6 +388,28 @@ namespace IMenu.Inventory.App
             dot0.BeginAnimation(FrameworkElement.WidthProperty, grow);
         }
 
+        private enum PressKind { Next, Skip }
+
+        /// <summary>
+        /// True when this click is the tail of a press that already acted. The window is a second, so a
+        /// press that was dragged off and never produced a click cannot swallow a later keyboard press.
+        /// </summary>
+        private bool SwallowClick()
+        {
+            if (!_pressActed) return false;
+            _pressActed = false;
+            return unchecked((uint)(Environment.TickCount - _pressAt)) < 1000u;
+        }
+
+        /// <summary>What one press of either button means, with the one-press-one-change rule applied.</summary>
+        private void Press(PressKind kind)
+        {
+            if (!Gate()) return;
+            if (kind == PressKind.Skip) { Finish(); return; }
+            if (_index >= Slides.Length - 1) { Finish(); return; }
+            Step(1);
+        }
+
         public void Next()
         {
             if (!Gate()) return;
@@ -477,7 +506,14 @@ namespace IMenu.Inventory.App
             Fade(_textCol, 0, 0, 130, token, () =>
             {
                 if (token != _anim) return;
-                Fill(index);
+                try { Fill(index); }
+                catch (Exception ex)
+                {
+                    // the slide could not be drawn: say so and put the words back rather than leave a blank page
+                    CrashLog.Write("intro fill", ex);
+                    try { _textCol.Opacity = 1; } catch { }
+                    return;
+                }
                 _textCol.Opacity = 1;
                 Fade(_eyebrowRow, 1, 0, 200, token);
                 SlideY(_eyebrowRow, 12, 0, 0, 200, token);

@@ -73,6 +73,8 @@ namespace IMenu.Inventory.App
                 if (src != null) src.AddHook(WndProc);
             };
             StateChanged += (s, e) => UpdateMaxIcon();
+            // come up active: an inactive window spends the user's first click on activating it
+            Loaded += (s, e) => { try { Activate(); } catch (Exception ex) { CrashLog.Write("activate", ex); } };
             // The welcome page has no header of its own and is laid out from the live page size, so it
             // follows a resize and a maximise without being rebuilt.
             SizeChanged += (s, e) =>
