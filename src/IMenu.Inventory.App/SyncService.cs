@@ -28,6 +28,7 @@ namespace IMenu.Inventory.App
                 Log = m => Debug.WriteLine("[sync] " + m)
             };
             Server.Handler = Handle;
+            Server.ShiftHandler = HandleShift;
             Server.Start();
             Status = string.IsNullOrEmpty(Server.LastError) ? "شغال على بورت " + SyncServer.Port : "خطأ: " + Server.LastError;
         }
@@ -36,6 +37,17 @@ namespace IMenu.Inventory.App
         {
             try { if (Server != null) Server.Stop(); } catch { }
             Server = null;
+        }
+
+        private static SyncReply HandleShift(ShiftDay shift, string source)
+        {
+            SyncReply reply;
+            lock (Gate)
+            {
+                reply = ShiftStore.Apply(AppState.State, shift, source);
+                if (reply.Stored) AppState.Save();
+            }
+            return reply;
         }
 
         private static SyncReply Handle(SyncPayload payload, string source)

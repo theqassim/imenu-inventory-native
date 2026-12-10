@@ -37,6 +37,7 @@ namespace IMenu.Inventory.App
 
         /// <summary>Called on a background thread for every accepted document.</summary>
         public Func<SyncPayload, string, SyncReply> Handler { get; set; }
+        public Func<ShiftDay, string, SyncReply> ShiftHandler { get; set; }
 
         public void Start()
         {
@@ -181,6 +182,33 @@ namespace IMenu.Inventory.App
                         }
                         Write(ns, reply.Status, reply.ToJson());
                         Log?.Invoke("stocktake " + reply.DayKey + (reply.Duplicate ? " (duplicate)" : " stored"));
+                        return;
+                    }
+
+                    if (method == "POST" && path.StartsWith("/api/inventory/shift"))
+                    {
+                        if (!string.IsNullOrEmpty(PairKey))
+                        {
+                            string k2;
+                            headers.TryGetValue("X-Pair-Key", out k2);
+                            if (k2 != PairKey) { Write(ns, 401, "{\"ok\":false,\"error\":\"pair_key\"}"); return; }
+                        }
+                        int len2 = 0; string cl2;
+                        if (headers.TryGetValue("Content-Length", out cl2)) int.TryParse(cl2, out len2);
+                        var body2 = ReadBody(ns, len2);
+                        SyncReply r2;
+                        try
+                        {
+                            var shift = ShiftStore.Parse(body2);
+                            r2 = ShiftHandler != null ? ShiftHandler(shift, "wifi") : new SyncReply { Ok = false, Error = "no handler" };
+                        }
+                        catch (Exception ex)
+                        {
+                            Write(ns, 400, "{\"ok\":false,\"error\":" + Json("مش قادر أقرا الوردية: " + ex.Message) + "}");
+                            return;
+                        }
+                        Write(ns, r2.Status, r2.ToJson().Replace("\"day_key\"", "\"shift_id\""));
+                        Log?.Invoke("shift " + r2.DayKey + (r2.Duplicate ? " (duplicate)" : " stored"));
                         return;
                     }
 

@@ -552,26 +552,43 @@ namespace IMenu.Inventory.App
             root.Children.Add(V.Bar(
                 Icons.With("cart", "تحديث من الكاشير", true, (a, b) => { Entry.PullFromCashier(_win); _win.Refresh(); })));
 
+            // closed shifts that arrived from the cashier
+            var shifts = s.Shifts.Values.OrderByDescending(x => x.ClosedAt).Take(12).ToList();
+            var sg = V.Rows("رقم الوردية", "الكاشير", "قُفلت", "أوردرات", "المبيعات", "وصلت");
+            int k = 1;
+            foreach (var sh in shifts)
+                V.AddRow(sg, k++, V.Cell("#" + sh.ShiftNumber, Ui.BrAcc, true, true), V.Cell(string.IsNullOrEmpty(sh.Cashier) ? "—" : sh.Cashier),
+                    V.Cell(sh.ClosedAt.Length >= 16 ? sh.ClosedAt.Substring(0, 16).Replace('T', ' ') : sh.ClosedAt, null, true),
+                    V.Cell(sh.OrdersCount.ToString(), null, true), V.Cell(InvMath.Money(s, sh.SalesTotal), null, true),
+                    V.Cell(sh.ReceivedAt.ToString("HH:mm"), Ui.BrMute, true));
+            var shiftCard = new StackPanel();
+            var shT = Ui.T("ورديات الكاشير المقفولة", 14, Ui.BrTxt, true);
+            shT.Margin = new Thickness(0, 0, 0, 6);
+            shiftCard.Children.Add(shT);
+            if (shifts.Count == 0) shiftCard.Children.Add(Ui.T("لسه مفيش وردية وصلت من الكاشير", 13, Ui.BrMute));
+            else shiftCard.Children.Add(sg);
+            root.Children.Add(Ui.Card(shiftCard));
+
             var cons = s.Movements.Where(m => m.Date == date && (m.Kind == "sale" || m.Kind == "saleReturn"))
-                                   .GroupBy(m => m.MaterialId)
-                                   .Select(g => new { id = g.Key, qty = -g.Sum(x => x.Qty) }).ToList();
-            var grid = V.Rows("الخامة", "الكمية", "القيمة");
+                                   .GroupBy(m => new { m.MaterialId, Shift = m.Shift ?? "" })
+                                   .Select(g => new { id = g.Key.MaterialId, shift = g.Key.Shift, qty = -g.Sum(x => x.Qty) }).OrderBy(x => x.shift).ToList();
+            var grid = V.Rows("الوردية", "الخامة", "الكمية", "القيمة");
             int i = 1;
             foreach (var c in cons)
             {
                 var m = InvMath.Material(s, c.id);
-                V.AddRow(grid, i++, V.Cell(m != null ? m.Name : "", null, false, true),
+                V.AddRow(grid, i++, V.Cell(string.IsNullOrEmpty(c.shift) ? "—" : "#" + c.shift, Ui.BrAcc, true), V.Cell(m != null ? m.Name : "", null, false, true),
                     V.Cell(InvMath.FmtQty(s, m, c.qty), null, true),
                     V.Cell(InvMath.Money(s, c.qty * (m != null ? m.Price : 0)), null, true));
             }
-            if (cons.Count == 0)
-                grid.Children.Add(new TextBlock());
 
             var sales = InvMath.SalesDay(s, date);
             var card = new StackPanel();
             card.Children.Add(Ui.T("مبيعات النهاردة " + InvMath.Money(s, sales.Total) + " — " + sales.Count + " أوردر", 14, Ui.BrTxt, true));
             card.Children.Add(grid);
-            root.Children.Add(Ui.Card(card));
+            var cardB = Ui.Card(card);
+            cardB.Margin = new Thickness(0, 12, 0, 0);
+            root.Children.Add(cardB);
 
             var waste = s.Movements.Where(m => m.Date == date && m.Kind == "waste").ToList();
             if (waste.Count > 0)

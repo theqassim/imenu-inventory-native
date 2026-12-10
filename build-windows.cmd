@@ -17,3 +17,6 @@ if errorlevel 1 (
 echo.
 echo  Done. Run it from:
 echo    %ROOT%dist\IMenuInventory\IMenuInventory.exe
+
+rem desktop shortcut, only if it is not there yet (per-user desktop, no admin)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$l=Join-Path ([Environment]::GetFolderPath('Desktop')) 'IMenu Inventory.lnk'; if(-not (Test-Path $l)){ $e=(Resolve-Path '%ROOT%dist\IMenuInventory\IMenuInventory.exe').Path; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($l); $s.TargetPath=$e; $s.WorkingDirectory=Split-Path $e; $s.IconLocation=$e+',0'; $s.Save(); 'shortcut created on the desktop' } else { 'shortcut already on the desktop' }"

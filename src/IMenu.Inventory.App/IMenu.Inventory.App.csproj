@@ -9,6 +9,7 @@
     <LangVersion>9.0</LangVersion>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../IMenu.Inventory.Core/IMenu.Inventory.Core.csproj" />

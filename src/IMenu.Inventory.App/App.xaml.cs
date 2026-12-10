@@ -14,6 +14,7 @@ namespace IMenu.Inventory.App
             AppState.Init();
             Ui.Init();
             SyncService.Start();
+            Shortcut.EnsureOnDesktop();
             var win = new MainWindow();
             MainWindow = win;
             win.Show();

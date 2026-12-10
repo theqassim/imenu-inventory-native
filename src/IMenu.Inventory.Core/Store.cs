@@ -91,6 +91,7 @@ namespace IMenu.Inventory.Core
         public long? ProductId { get; set; }
         public string Reason { get; set; } = "";
         public string Ref { get; set; } = "";
+        public string Shift { get; set; } = "";
     }
 
     public class CountRow
@@ -128,6 +129,8 @@ namespace IMenu.Inventory.Core
     {
         public string Date { get; set; }
         public double Total { get; set; }
+        public string Shift { get; set; } = "";
+        public string ShiftRef { get; set; } = "";
     }
 
     public class SyncState
@@ -151,6 +154,7 @@ namespace IMenu.Inventory.Core
         public string SyncPairKey { get; set; } = "";
         public string BtComPort { get; set; } = "";
         public DateTime? LastPhoneReceiveAt { get; set; }
+        public bool ShortcutCreated { get; set; }
     }
 
     public class InventoryState
@@ -170,6 +174,9 @@ namespace IMenu.Inventory.Core
 
         /// <summary>Daily stocktakes received from the phone, one per day_key.</summary>
         public Dictionary<string, ReceivedDay> Received { get; set; } = new Dictionary<string, ReceivedDay>();
+
+        /// <summary>Closed cashier shifts received over the network, one per shift_id.</summary>
+        public Dictionary<string, ShiftDay> Shifts { get; set; } = new Dictionary<string, ShiftDay>();
 
         public static InventoryState CreateEmpty()
         {
