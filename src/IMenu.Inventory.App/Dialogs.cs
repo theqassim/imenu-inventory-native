@@ -59,7 +59,7 @@ namespace IMenu.Inventory.App
             head.Children.Add(tile);
 
             var titles = new StackPanel { Margin = new Thickness(10, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            titles.Children.Add(Ui.T(title, 18, Ui.BrTxt, true));
+            titles.Children.Add(Ui.T(title, 18, Ui.Role("dialog title"), true));
             if (!string.IsNullOrEmpty(subtitle))
             {
                 var sub = Ui.T(subtitle, 12, Ui.BrMute);

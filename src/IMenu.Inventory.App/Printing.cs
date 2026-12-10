@@ -25,8 +25,9 @@ namespace IMenu.Inventory.App
         public const double PageH = 1122.5;
         private const double PxScale = 2.0;  // 192 dpi in the PDF
 
-        private static readonly Brush Ink = new SolidColorBrush(Color.FromRgb(0x14, 0x16, 0x1A));
-        private static readonly Brush InkDim = new SolidColorBrush(Color.FromRgb(0x5A, 0x60, 0x68));
+        // the sheet is white in both themes, so its ink comes from the palette's print tokens
+        private static readonly Brush Ink = Ui.Token("printInk");
+        private static readonly Brush InkDim = Ui.Token("printInkDim");
         private static readonly Brush Rule = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAB));
         private static readonly Brush HeadBg = new SolidColorBrush(Color.FromRgb(0xEE, 0xF1, 0xF5));
         private static readonly Brush FootBg = new SolidColorBrush(Color.FromRgb(0xF7, 0xF9, 0xFB));

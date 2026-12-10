@@ -14,8 +14,8 @@ namespace IMenu.Inventory.App
     public class MainWindow : Window
     {
         private readonly ContentControl _host = new ContentControl();
-        private readonly TextBlock _title = Ui.T("الرئيسية", 26, Ui.BrTxt, true);
-        private readonly TextBlock _sub = Ui.T("", 13, Ui.BrMute);
+        private readonly TextBlock _title = Ui.T("الرئيسية", 26, Ui.Role("page title"), true);
+        private readonly TextBlock _sub = Ui.T("", 13, Ui.Role("page description"));
         private readonly Dictionary<string, Button> _navButtons = new Dictionary<string, Button>();
         private readonly Dictionary<string, string[]> _navInfo = new Dictionary<string, string[]>();
         private string _route = "dashboard";
@@ -119,7 +119,7 @@ namespace IMenu.Inventory.App
 
             var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             left.Children.Add(Icons.Logo(22));
-            var name = Ui.T("نظام الجرد — I-Menu", 12, Ui.BrDim);
+            var name = Ui.T("نظام الجرد — I-Menu", 12, Ui.Role("title bar label"));
             name.Margin = new Thickness(10, 0, 0, 0);
             left.Children.Add(name);
             bar.Children.Add(left);
@@ -221,9 +221,9 @@ namespace IMenu.Inventory.App
         private void Repaint()
         {
             Background = Ui.BrPage;
-            _title.Foreground = Ui.BrTxt;
-            _sub.Foreground = Ui.BrMute;
-            _chip.Foreground = Ui.BrDim;
+            _title.Foreground = Ui.Role("page title");
+            _sub.Foreground = Ui.Role("page description");
+            _chip.Foreground = Ui.Role("title bar label");
             _flash.Foreground = Ui.BrAcc;
             _err.Foreground = Ui.BrBad;
             _flashBox.Background = Ui.BrPanel2;
@@ -316,7 +316,7 @@ namespace IMenu.Inventory.App
             var header = new Grid { Margin = new Thickness(32, 24, 32, 4) };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var sync = Ui.T(LastSyncText(), 13, Ui.BrMute);
+            var sync = Ui.T(LastSyncText(), 13, Ui.Role("last sync line"));
             sync.VerticalAlignment = VerticalAlignment.Bottom;
             sync.Margin = new Thickness(0, 0, 0, 4);
             Grid.SetColumn(sync, 1);
@@ -351,7 +351,7 @@ namespace IMenu.Inventory.App
 
         private void AddGroup(Panel panel, string text)
         {
-            var t = Ui.T(text, 11, Ui.BrMute, false, FontWeights.Medium);
+            var t = Ui.T(text, 11, Ui.Role("sidebar group label"), false, FontWeights.Medium);
             t.Margin = new Thickness(10, 18, 10, 6);
             panel.Children.Add(t);
         }
@@ -376,7 +376,7 @@ namespace IMenu.Inventory.App
         {
             var b = _navButtons[route];
             var info = _navInfo[route];
-            var fg = on ? Ui.BrTxt : Ui.BrDim;
+            var fg = on ? Ui.Role("sidebar label active") : Ui.Role("sidebar label");
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             if (on)
             {

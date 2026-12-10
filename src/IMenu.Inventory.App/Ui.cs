@@ -193,6 +193,44 @@ namespace IMenu.Inventory.App
             BrBarOk = Gradient(BrBarOk, new Point(1, 0.5), new Point(0, 0.5), Green, 0, Green2, 1, Green2, 1);
         }
 
+        /// <summary>The live brush for a named text role, from the palette's role table.</summary>
+        public static Brush Role(string role)
+        {
+            foreach (var r in IMenu.Inventory.Core.Palette.TextRoles)
+                if (r.Name == role) return Token(r.Ink);
+            return BrTxt;
+        }
+
+        /// <summary>The live brush for a palette token, so a role name can never point at a stale colour.</summary>
+        public static Brush Token(string token)
+        {
+            switch (token)
+            {
+                case "page": return BrBg;
+                case "pageTop": return BrPanel;
+                case "side": return BrBg2;
+                case "field": return BrField;
+                case "hover": return BrPanel2;
+                case "rowLine": return BrLine;
+                case "headLine": return BrHeadLine;
+                case "text": return BrTxt;
+                case "dim": return BrDim;
+                case "mute": return BrMute;
+                case "green": return BrGreen;
+                case "green2": return BrGreen2;
+                case "blue": return BrBlue;
+                case "red": return BrRed;
+                case "redName": return BrRedName;
+                case "amber": return BrAmber;
+                case "track": return BrTrack;
+                case "onAcc": return BrOnAcc;
+                case "printInk": return B(Theme.C(IMenu.Inventory.Core.Palette.Value("dark", "printInk")));
+                case "printInkDim": return B(Theme.C(IMenu.Inventory.Core.Palette.Value("dark", "printInkDim")));
+                case "printPaper": return B(Theme.C(IMenu.Inventory.Core.Palette.Value("dark", "printPaper")));
+                default: return BrTxt;
+            }
+        }
+
         /// <summary>The alert row wash, shared so a theme switch recolours rows already on screen.</summary>
         public static Brush LowRow()
         {

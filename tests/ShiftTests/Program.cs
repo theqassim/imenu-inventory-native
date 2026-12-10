@@ -274,12 +274,100 @@ class T
                 "palette " + theme + ": the alert fill stands off its track");
         }
 
-        Check(Palette.Keys.All(k => Palette.Value("dark", k) != Palette.Value("light", k)),
+        var themed = Palette.Keys.Where(k => !Palette.Fixed.Contains(k)).ToList();
+        Check(themed.All(k => Palette.Value("dark", k) != Palette.Value("light", k)),
             "palette: the light skin is a real second theme, not a copy");
+        Check(Palette.Fixed.All(k => Palette.Value("dark", k) == Palette.Value("light", k)),
+            "palette: the printed page and the ink on the accent are the same in both themes");
+
+        // every piece of text the app draws, against the surface it sits on
+        foreach (var theme in new[] { "dark", "light" })
+            foreach (var role in Palette.TextRoles)
+            {
+                var ok = Palette.Has(theme, role.Ink) && Palette.Has(theme, role.Paper);
+                var ratio = ok ? Contrast(Palette.Value(theme, role.Ink), Palette.Value(theme, role.Paper)) : 0;
+                Check(ok && ratio >= 4.5, "text " + theme + ": " + role.Name + " is readable on its surface (" +
+                    ratio.ToString("0.0") + ":1)");
+            }
+
+        foreach (var role in Palette.PrintRoles)
+        {
+            var ratio = Contrast(Palette.Value("dark", role.Ink), Palette.Value("dark", role.Paper));
+            Check(ratio >= 4.5, "print: " + role.Name + " is readable on paper (" + ratio.ToString("0.0") + ":1)");
+        }
         Check(Lum(Palette.Value("dark", "page")) < 0.1 && Lum(Palette.Value("light", "page")) > 0.8,
             "palette: the dark page is dark and the light page is light");
         Check(Palette.IsDark("dark") && Palette.IsDark("") && !Palette.IsDark("light") && !Palette.IsDark("LIGHT"),
             "palette: the theme name is read the same way by every caller");
+    }
+
+    static InventoryState FilterState()
+    {
+        var s = InventoryState.CreateEmpty();
+        s.Units.Add(new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000 });
+        Func<string, string, double, Material> m = (id, name, alert) =>
+            new Material { Id = id, Name = name, UnitId = "u_kg", Alert = alert, Price = 10, Section = "لحوم" };
+        s.Materials.Add(m("a", "صدور فراخ", 0));      // plenty, no alert set
+        s.Materials.Add(m("b", "لحمة مفرومة", 10));   // 5 in the restaurant -> under its alert
+        s.Materials.Add(m("c", "جبنة موتزاريلا", 10)); // 12 -> close to its alert
+        s.Materials.Add(m("d", "طماطم", 10));         // nothing anywhere -> zero and under
+        s.Materials.Add(m("e", "سكر", 0));            // zero, no alert
+        Func<string, StoreKind, double, Movement> mv = (id, store, qty) => new Movement
+        { Id = Guid.NewGuid().ToString("N").Substring(0, 8), Kind = "supply", MaterialId = id, Store = store, Qty = qty, Date = "2026-12-10" };
+        s.Movements.Add(mv("a", StoreKind.Restaurant, 20));
+        s.Movements.Add(mv("a", StoreKind.Factory, 20));
+        s.Movements.Add(mv("b", StoreKind.Restaurant, 5));
+        s.Movements.Add(mv("b", StoreKind.Factory, 40));
+        s.Movements.Add(mv("c", StoreKind.Restaurant, 12));
+        s.Movements.Add(mv("c", StoreKind.Factory, 50));
+        return s;
+    }
+
+    static string Names(IEnumerable<Material> list) => string.Join(",", list.Select(x => x.Id).OrderBy(x => x));
+
+    // The tabs have to actually filter, and the search box has to narrow the same list rather than
+    // replace it. This is the logic the three tabs run on.
+    static void FilterTests()
+    {
+        var s = FilterState();
+        Check(MaterialFilter.Count(s, s.Materials, MaterialFilter.All) == 5, "tabs: الكل counts every material");
+        Check(MaterialFilter.Count(s, s.Materials, MaterialFilter.Low) == 2, "tabs: تحت الحد counts only rows at or under their alert");
+        Check(MaterialFilter.Count(s, s.Materials, MaterialFilter.Zero) == 2, "tabs: رصيد صفر counts rows with nothing in either store");
+
+        Check(Names(MaterialFilter.Apply(s, s.Materials, MaterialFilter.All, "")) == "a,b,c,d,e", "tabs: الكل shows every row");
+        Check(Names(MaterialFilter.Apply(s, s.Materials, MaterialFilter.Low, "")) == "b,d", "tabs: تحت الحد shows the rows under their alert");
+        Check(Names(MaterialFilter.Apply(s, s.Materials, MaterialFilter.Zero, "")) == "d,e", "tabs: رصيد صفر shows the empty rows");
+
+        Check(Names(MaterialFilter.Apply(s, s.Materials, MaterialFilter.All, "طماطم")) == "d", "search: narrows الكل");
+        Check(Names(MaterialFilter.Apply(s, s.Materials, MaterialFilter.Low, "طماطم")) == "d", "search and tab combine instead of overriding");
+        Check(Names(MaterialFilter.Apply(s, s.Materials, MaterialFilter.Zero, "سكر")) == "e", "search keeps working inside another tab");
+        Check(MaterialFilter.Apply(s, s.Materials, MaterialFilter.Low, "سكر").Count == 0, "search inside a tab can come back empty");
+        Check(MaterialFilter.Apply(s, s.Materials, MaterialFilter.All, "كجم").Count == 5, "search answers the unit too");
+        Check(MaterialFilter.Apply(s, s.Materials, MaterialFilter.All, "مفيش حاجة كده").Count == 0, "an empty result is an empty list, not null");
+
+        Check(MaterialFilter.State(s, s.Materials[0]) == "ok", "state: no alert means ok");
+        Check(MaterialFilter.State(s, s.Materials[1]) == "low", "state: at or under the alert is low");
+        Check(MaterialFilter.State(s, s.Materials[2]) == "warn", "state: just above the alert is warn");
+        Check(MaterialFilter.State(s, s.Materials[3]) == "low", "state: nothing left is low");
+        Check(MaterialFilter.State(s, s.Materials[4]) == "ok", "state: empty with no alert is not an alert row");
+    }
+
+    // Money is money and a count is a count: the strip must not dress one as the other.
+    static void SummaryTests()
+    {
+        var s = FilterState();
+        Check(StockSummary.TotalText(s) == "1,470", "summary: total value is the two stores added up");
+        Check(StockSummary.FactoryText(s) == "1,100", "summary: factory value is its own figure");
+        Check(!StockSummary.TotalText(s).Contains(StockSummary.Currency(s)), "summary: the total is a bare number, the currency is its own label");
+        Check(!StockSummary.FactoryText(s).Contains(StockSummary.Currency(s)), "summary: the factory figure is a bare number too");
+        Check(StockSummary.LowText(s) == "2", "summary: the under-threshold figure is a count");
+        Check(!StockSummary.LowText(s).Contains(StockSummary.Currency(s)), "summary: the count never carries the currency");
+        Check(!StockSummary.LowNote(s).Contains(StockSummary.Currency(s)), "summary: the count's note is not money either");
+        Check(StockSummary.LowNote(s).Contains("خامة") && StockSummary.LowNote(s).Contains("5"), "summary: the count note names the total materials");
+        Check(StockSummary.FactoryNote(s).Contains("٪"), "summary: the factory note is a share of the stock");
+        var empty = InventoryState.CreateEmpty();
+        Check(StockSummary.FactoryNote(empty) == "مفيش مخزون مسجّل", "summary: no stock reads as a sentence, not 0٪");
+        Check(StockSummary.LowText(empty) == "0", "summary: an empty shop still shows a count of zero");
     }
 
     static void Main()
@@ -311,6 +399,8 @@ class T
         Check(r5.RejectedReturns.Count == 0 && s.Sync.Returns.ContainsKey("r18"), "same return applies once its sale is recorded");
 
         PaletteTests();
+        FilterTests();
+        SummaryTests();
         PrepTests();
         QtyTests();
         StocktakeTests();

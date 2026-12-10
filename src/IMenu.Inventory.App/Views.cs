@@ -23,7 +23,7 @@ namespace IMenu.Inventory.App
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (int i = 0; i < headers.Length; i++)
             {
-                var t = Ui.T(headers[i], 12, Ui.BrMute, false, FontWeights.Medium);
+                var t = Ui.T(headers[i], 12, Ui.Role("table header"), false, FontWeights.Medium);
                 var host = new Border
                 {
                     BorderBrush = Ui.BrHeadLine, BorderThickness = new Thickness(0, 0, 0, 1),
@@ -118,7 +118,7 @@ namespace IMenu.Inventory.App
 
         public static TextBlock CountLine()
         {
-            var t = Ui.T("", 11, Ui.BrMute);
+            var t = Ui.T("", 12, Ui.Role("footer legend"));
             t.Margin = new Thickness(0, 4, 0, 8);
             return t;
         }
@@ -715,25 +715,19 @@ namespace IMenu.Inventory.App
             var s = V.S;
             var root = new StackPanel();
 
-            var restValue = InvMath.StoreValue(s, StoreKind.Restaurant);
-            var factValue = InvMath.StoreValue(s, StoreKind.Factory);
-            var allValue = restValue + factValue;
-            var lowList = s.Materials.Where(m => State(s, m) == "low").ToList();
-            var zeroList = s.Materials.Where(m => Total(s, m) <= 0).ToList();
-
-            root.Children.Add(SummaryBand(s, allValue, restValue, factValue, lowList.Count));
+            root.Children.Add(SummaryBand(s));
 
             var tableHost = new StackPanel();
             Action render = () =>
             {
                 tableHost.Children.Clear();
-                IEnumerable<Material> pool = s.Materials;
-                if (_tab == "low") pool = lowList;
-                else if (_tab == "zero") pool = zeroList;
-                var hits = pool.Where(m => Hit(s, m, _query)).ToList();
+                var hits = MaterialFilter.Apply(s, s.Materials, _tab, _query);
+                PaintTabs(s);
                 if (hits.Count == 0)
                 {
-                    var empty = Ui.T(_query.Trim().Length == 0 ? "مفيش خامة في التصنيف ده" : "مفيش خامة بالاسم ده — جرّب جزء من الاسم أو اسم الوحدة", 13, Ui.BrMute);
+                    var empty = Ui.T(_query.Trim().Length == 0
+                        ? (_tab == MaterialFilter.Low ? "مفيش خامة تحت حد التنبيه دلوقتي" : "مفيش خامة برصيد صفر دلوقتي")
+                        : "مفيش خامة بالاسم ده — جرّب جزء من الاسم أو اسم الوحدة", 13, Ui.Role("footer legend"));
                     empty.Margin = new Thickness(0, 18, 0, 18);
                     tableHost.Children.Add(empty);
                 }
@@ -743,7 +737,7 @@ namespace IMenu.Inventory.App
                     int i = 0;
                     foreach (var m in hits) tableHost.Children.Add(Row(s, m, i++));
                 }
-                var foot = Ui.T("عرض " + hits.Count + " من " + s.Materials.Count + " خامة · العلامة في الشريط هي حد التنبيه", 13, Ui.BrMute);
+                var foot = Ui.T("عرض " + hits.Count + " من " + s.Materials.Count + " خامة · العلامة في الشريط هي حد التنبيه", 13, Ui.Role("footer legend"));
                 foot.Margin = new Thickness(0, 16, 0, 0);
                 foot.TextAlignment = TextAlignment.Left;
                 tableHost.Children.Add(foot);
@@ -754,9 +748,9 @@ namespace IMenu.Inventory.App
             search.Changed += (a, b) => { _query = search.Text; render(); };
 
             var tabs = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            tabs.Children.Add(Tab("all", "الكل (" + s.Materials.Count + ")", render));
-            tabs.Children.Add(Tab("low", "تحت الحد (" + lowList.Count + ")", render));
-            tabs.Children.Add(Tab("zero", "رصيد صفر (" + zeroList.Count + ")", render));
+            tabs.Children.Add(Tab(MaterialFilter.All, render));
+            tabs.Children.Add(Tab(MaterialFilter.Low, render));
+            tabs.Children.Add(Tab(MaterialFilter.Zero, render));
 
             var tools = new Grid { Height = 44, Margin = new Thickness(0, 24, 0, 0) };
             tools.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -785,26 +779,27 @@ namespace IMenu.Inventory.App
         }
 
         // ------------------------------------------------------------------ summary strip
-        private static UIElement SummaryBand(InventoryState s, double allValue, double restValue, double factValue, int lowCount)
+        private static UIElement SummaryBand(InventoryState s)
         {
-            var band = new Grid { Height = 120 };
+            // the strip never clips its own sub-labels: it is a minimum, not a fixed height
+            var band = new Grid { MinHeight = 120 };
             band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.4, GridUnitType.Star) });
             band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             var total = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
-            total.Children.Add(Ui.T("قيمة المخزون كله", 13, Ui.BrMute));
-            total.Children.Add(Figure(InvMath.FmtNum(allValue), Ui.BrTxt));
-            total.Children.Add(SplitBar(restValue, factValue));
+            total.Children.Add(StripLabel("قيمة المخزون كله"));
+            total.Children.Add(MoneyFigure(StockSummary.TotalText(s), Ui.Role("figure")));
+            total.Children.Add(SplitBar(StockSummary.TotalValue(s) - StockSummary.FactoryValue(s), StockSummary.FactoryValue(s)));
             band.Children.Add(total);
 
-            var factory = Block("قيمة مخزن المصنع", InvMath.FmtNum(factValue), Ui.BrBlue,
-                allValue > 0 ? (int)Math.Round(factValue / allValue * 100) + "٪ من إجمالي المخزون" : "مفيش مخزون مسجّل");
+            var factory = Block("قيمة مخزن المصنع", StockSummary.FactoryText(s), Ui.Role("figure factory"),
+                StockSummary.FactoryNote(s));
             Grid.SetColumn(factory, 1);
             band.Children.Add(factory);
 
-            var low = Block("خامات تحت حد التنبيه", lowCount.ToString(), Ui.BrRed,
-                "من " + s.Materials.Count + " خامة", Ui.BrRedName);
+            var low = CountBlock("خامات تحت حد التنبيه", StockSummary.LowText(s), Ui.Role("figure alert"),
+                StockSummary.LowNote(s), Ui.Role("alert row name"));
             Grid.SetColumn(low, 2);
             band.Children.Add(low);
 
@@ -813,26 +808,54 @@ namespace IMenu.Inventory.App
             return top;
         }
 
+        /// <summary>A money figure: the number and the currency, as the export draws it.</summary>
         private static UIElement Block(string label, string figure, Brush figureBrush, string note, Brush labelBrush = null)
         {
-            var p = new StackPanel { Margin = new Thickness(24, 16, 24, 0) };
-            p.Children.Add(Ui.T(label, 13, labelBrush ?? Ui.BrMute));
-            p.Children.Add(Figure(figure, figureBrush));
-            if (!string.IsNullOrEmpty(note))
-            {
-                var n = Ui.T(note, 13, Ui.BrMute);
-                n.Margin = new Thickness(0, 12, 0, 0);
-                p.Children.Add(n);
-            }
+            return Block(label, MoneyFigure(figure, figureBrush), note, labelBrush);
+        }
+
+        private static UIElement Block(string label, UIElement figure, string note, Brush labelBrush = null)
+        {
+            var p = new StackPanel { Margin = new Thickness(20, 16, 20, 16) };
+            p.Children.Add(StripLabel(label, labelBrush));
+            p.Children.Add(figure);
+            if (!string.IsNullOrEmpty(note)) p.Children.Add(Note(note));
             return new Border { BorderBrush = Ui.BrLine, BorderThickness = new Thickness(0, 0, 1, 0), Child = p };
         }
 
-        private static UIElement Figure(string text, Brush brush)
+        /// <summary>A strip label: one line, never wrapped into the card's bottom edge.</summary>
+        private static TextBlock StripLabel(string text, Brush brush = null)
+        {
+            var t = Ui.T(text, 13, brush ?? Ui.Role("page description"));
+            t.TextWrapping = TextWrapping.NoWrap;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            return t;
+        }
+
+        /// <summary>The line under a figure: one line, small, trimmed with an ellipsis when the
+        /// window is narrow rather than wrapping down past the card edge.</summary>
+        private static TextBlock Note(string text)
+        {
+            var t = Ui.T(text, 12, Ui.Role("page description"));
+            t.TextWrapping = TextWrapping.NoWrap;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.Margin = new Thickness(0, 10, 0, 0);
+            return t;
+        }
+
+        /// <summary>A count figure: no currency, because it is a number of materials, not money.</summary>
+        private static UIElement CountBlock(string label, string count, Brush figureBrush, string note, Brush labelBrush = null)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-            var num = Ui.Num(text, 36, brush, false, FontWeights.SemiBold);
-            row.Children.Add(num);
-            var unit = Ui.T("ج.م", 15, Ui.BrMute);
+            row.Children.Add(Ui.Num(count, 36, figureBrush, false, FontWeights.SemiBold));
+            return Block(label, row, note, labelBrush);
+        }
+
+        private static UIElement MoneyFigure(string text, Brush brush)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            row.Children.Add(Ui.Num(text, 36, brush, false, FontWeights.SemiBold));
+            var unit = Ui.T("ج.م", 15, Ui.Role("page description"));
             unit.Margin = new Thickness(6, 0, 0, 4);
             unit.VerticalAlignment = VerticalAlignment.Bottom;
             row.Children.Add(unit);
@@ -842,7 +865,7 @@ namespace IMenu.Inventory.App
         /// <summary>The 300x6 split: restaurant on the right, factory on the left, 2px apart.</summary>
         private static UIElement SplitBar(double restValue, double factValue)
         {
-            var host = new Grid { Width = 300, Height = 6, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+            var host = new Grid { MaxWidth = 300, Height = 6, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2) });
             host.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -865,19 +888,49 @@ namespace IMenu.Inventory.App
         }
 
         // ------------------------------------------------------------------ tabs
-        private static UIElement Tab(string id, string label, Action render)
+        private readonly Dictionary<string, Button> _tabButtons = new Dictionary<string, Button>();
+
+        /// <summary>
+        /// One tab. A real button with a Click handler, not a bare border: the label used to be the
+        /// only thing under the mouse and the tab never took the click, which is why the tabs felt dead.
+        /// </summary>
+        private UIElement Tab(string id, Action render)
         {
-            var on = _tab == id;
-            var t = Ui.T(label, 15, on ? Ui.BrTxt : Ui.BrMute, false, FontWeights.Medium);
-            var b = new Border
+            var t = Ui.T("", 15, Ui.Role("tab label"), false, FontWeights.Medium);
+            var b = new Button
             {
-                Child = t, Padding = new Thickness(0, 8, 0, 8), Margin = new Thickness(24, 0, 0, 0),
-                BorderThickness = new Thickness(0, 0, 0, 2),
-                BorderBrush = on ? Ui.BrAcc : Brushes.Transparent,
-                Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand
+                Content = t, Padding = new Thickness(2, 8, 2, 8), Margin = new Thickness(22, 0, 0, 0),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 2),
+                BorderBrush = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.Hand,
+                Template = Ui.RoundTemplate(0), Focusable = true
             };
-            b.MouseLeftButtonUp += (a, e) => { _tab = id; render(); };
+            _tabButtons[id] = b;
+            b.Click += (a, e) => { _tab = id; render(); };
             return b;
+        }
+
+        /// <summary>Repaints the three tabs from the current selection and its counts. Nothing is
+        /// recreated, so the tab he just clicked stays alive under the mouse.</summary>
+        private void PaintTabs(InventoryState s)
+        {
+            var order = new[] { MaterialFilter.All, MaterialFilter.Low, MaterialFilter.Zero };
+            var names = new Dictionary<string, string>
+            {
+                { MaterialFilter.All, "الكل" },
+                { MaterialFilter.Low, "تحت الحد" },
+                { MaterialFilter.Zero, "رصيد صفر" }
+            };
+            foreach (var id in order)
+            {
+                Button b;
+                if (!_tabButtons.TryGetValue(id, out b)) continue;
+                var on = _tab == id;
+                b.BorderBrush = on ? Ui.BrAcc : Brushes.Transparent;
+                var label = b.Content as TextBlock;
+                if (label == null) continue;
+                label.Text = names[id] + " (" + MaterialFilter.Count(s, s.Materials, id) + ")";
+                label.Foreground = on ? Ui.Role("tab label active") : Ui.Role("tab label");
+            }
         }
 
         // ------------------------------------------------------------------ table
@@ -899,11 +952,11 @@ namespace IMenu.Inventory.App
             var h = new Border { BorderBrush = Ui.BrHeadLine, BorderThickness = new Thickness(0, 0, 0, 1), Height = 40, Child = g };
             var cells = new[]
             {
-                Ui.T("الخامة", 13, Ui.BrMute, false, FontWeights.Medium),
+                Ui.T("الخامة", 13, Ui.Role("table header"), false, FontWeights.Medium),
                 Swatched("رصيد المطعم", Ui.BrGreen),
                 Swatched("رصيد المصنع", Ui.BrBlue),
-                Ui.T("القيمة (ج.م)", 13, Ui.BrMute, false, FontWeights.Medium),
-                Ui.T("الحالة", 13, Ui.BrMute, false, FontWeights.Medium)
+                Ui.T("القيمة (ج.م)", 13, Ui.Role("table header"), false, FontWeights.Medium),
+                Ui.T("الحالة", 13, Ui.Role("table header"), false, FontWeights.Medium)
             };
             for (int i = 0; i < cells.Length; i++)
             {
@@ -920,7 +973,7 @@ namespace IMenu.Inventory.App
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var sq = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = colour, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            row.Children.Add(Ui.T(label, 13, Ui.BrMute, false, FontWeights.Medium));
+            row.Children.Add(Ui.T(label, 13, Ui.Role("table header"), false, FontWeights.Medium));
             row.Children.Add(sq);
             return row;
         }
@@ -947,7 +1000,7 @@ namespace IMenu.Inventory.App
                 nameRow.Children.Add(dot);
             }
             var nameText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            nameText.Children.Add(Ui.T(m.Name, 18, state == "low" ? Ui.BrRedName : Ui.BrTxt, true));
+            nameText.Children.Add(Ui.T(m.Name, 18, state == "low" ? Ui.Role("alert row name") : Ui.Role("table cell"), true));
             nameText.Children.Add(Ui.T(string.IsNullOrWhiteSpace(m.Section) ? (m.IsOperating ? "تشغيلية" : "أساسية") : m.Section, 13, Ui.BrMute));
             nameRow.Children.Add(nameText);
             Grid.SetColumn(nameRow, 0);
@@ -1084,7 +1137,7 @@ namespace IMenu.Inventory.App
 
             if (state == "low" || state == "warn")
             {
-                var label = Ui.T(state == "low" ? "تحت الحد" : "قريب من الحد", 14, state == "low" ? Ui.BrRed : Ui.BrAmber, true);
+                var label = Ui.T(state == "low" ? "تحت الحد" : "قريب من الحد", 14, Ui.Role(state == "low" ? "alert row label" : "near limit label"), true);
                 label.Margin = new Thickness(12, 0, 0, 0);
                 row.Children.Add(label);
             }
@@ -1092,25 +1145,9 @@ namespace IMenu.Inventory.App
         }
 
         // ------------------------------------------------------------------ maths
-        private static double Total(InventoryState s, Material m)
-            => InvMath.Balance(s, m.Id, StoreKind.Restaurant) + InvMath.Balance(s, m.Id, StoreKind.Factory);
+        private static double Total(InventoryState s, Material m) => MaterialFilter.Total(s, m);
 
-        private static string State(InventoryState s, Material m)
-        {
-            if (m.Alert <= 0) return "ok";
-            var min = Math.Min(InvMath.Balance(s, m.Id, StoreKind.Restaurant), InvMath.Balance(s, m.Id, StoreKind.Factory));
-            if (min <= m.Alert) return "low";
-            if (min <= m.Alert * 1.35) return "warn";
-            return "ok";
-        }
-
-        /// <summary>Name, unit, kind and section all answer the same box, so "تشغيلية" or "كجم" both work.</summary>
-        private static bool Hit(InventoryState s, Material m, string query)
-        {
-            if (query == null || query.Trim().Length == 0) return true;
-            var text = m.Name + " " + (m.IsOperating ? "تشغيلية" : "أساسية") + " " + InvMath.UnitLabel(s, m) + " " + (m.Section ?? "");
-            return InvMath.SearchHit(text, query);
-        }
+        private static string State(InventoryState s, Material m) => MaterialFilter.State(s, m);
     }
 
     public class PrepView
