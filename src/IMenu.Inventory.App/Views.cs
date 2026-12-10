@@ -603,6 +603,9 @@ namespace IMenu.Inventory.App
     public class MaterialsView
     {
         private readonly MainWindow _win;
+        /// <summary>Kept outside the screen so the filter survives the rebuild after a save.</summary>
+        private static string _query = "";
+
         public MaterialsView(MainWindow win) { _win = win; }
 
         public UIElement Build()
@@ -618,26 +621,73 @@ namespace IMenu.Inventory.App
                     _win.Refresh();
                 })));
 
-            var grid = V.Rows("الخامة", "النوع", "الوحدة", "السعر", "الفقد", "المصنع", "المطعم", "");
-            int i = 1;
-            foreach (var m in s.Materials)
+            var tableHost = new StackPanel();
+            var count = Ui.T("", 11, Ui.BrMute);
+            count.Margin = new Thickness(0, 4, 0, 8);
+
+            Action render = () =>
             {
-                var id = m.Id;
-                V.AddRow(grid, i++,
-                    V.Cell(m.Name, null, false, true),
-                    V.Cell(m.IsOperating ? "تشغيلية" : "أساسية", m.IsOperating ? Ui.BrAcc : Ui.BrDim),
-                    V.Cell(InvMath.UnitLabel(s, m)),
-                    V.Cell(InvMath.FmtNum(m.Price), null, true),
-                    V.Cell(m.LossPct > 0 ? InvMath.FmtNum(m.LossPct) + "%" : "—", Ui.BrDim, true),
-                    V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Factory)), null, true),
-                    V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Restaurant)), null, true),
-                    V.RowButton("edit", "", (a, b) => { if (Entry.Material(_win, id)) _win.Refresh(); }));
-            }
+                tableHost.Children.Clear();
+                var hits = s.Materials.Where(m => Hit(s, m, _query)).ToList();
+                var operating = s.Materials.Count(m => m.IsOperating);
+                count.Text = _query.Trim().Length == 0
+                    ? s.Materials.Count + " خامة — " + operating + " تشغيلية و" + (s.Materials.Count - operating) + " أساسية"
+                    : hits.Count + " من " + s.Materials.Count + " خامة";
+
+                if (hits.Count == 0)
+                {
+                    tableHost.Children.Add(Ui.T("مفيش خامة بالاسم ده — جرّب جزء من الاسم أو اسم الوحدة", 13, Ui.BrMute));
+                    return;
+                }
+
+                var grid = V.Rows("الخامة", "النوع", "الوحدة", "السعر", "الفقد", "المصنع", "المطعم", "");
+                int i = 1;
+                foreach (var m in hits)
+                {
+                    var id = m.Id;
+                    V.AddRow(grid, i++,
+                        V.Cell(m.Name, null, false, true),
+                        V.Cell(m.IsOperating ? "تشغيلية" : "أساسية", m.IsOperating ? Ui.BrAcc : Ui.BrDim),
+                        V.Cell(InvMath.UnitLabel(s, m)),
+                        V.Cell(InvMath.FmtNum(m.Price), null, true),
+                        V.Cell(m.LossPct > 0 ? InvMath.FmtNum(m.LossPct) + "%" : "—", Ui.BrDim, true),
+                        V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Factory)), null, true),
+                        V.Cell(InvMath.FmtQty(s, m, InvMath.Balance(s, m.Id, StoreKind.Restaurant)), null, true),
+                        V.RowButton("edit", "", (a, b) => { if (Entry.Material(_win, id)) _win.Refresh(); }));
+                }
+                tableHost.Children.Add(grid);
+            };
+
+            var search = new SearchBox("ابحث بالاسم أو الوحدة أو النوع", 300);
+            search.Text = _query;
+            search.Changed += (a, b) => { _query = search.Text; render(); };
+
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titles = new StackPanel();
+            titles.Children.Add(Ui.T("الخامات", 14, Ui.BrTxt, true));
+            titles.Children.Add(count);
+            head.Children.Add(titles);
+            Grid.SetColumn(search, 1);
+            search.VerticalAlignment = VerticalAlignment.Top;
+            head.Children.Add(search);
+
+            render();
+
             var card = new StackPanel();
-            card.Children.Add(Ui.T("الخامات", 14, Ui.BrTxt, true));
-            card.Children.Add(grid);
+            card.Children.Add(head);
+            card.Children.Add(tableHost);
             root.Children.Add(Ui.Card(card));
             return root;
+        }
+
+        /// <summary>Name, unit, kind and section all answer the same box, so "تشغيلية" or "كجم" both work.</summary>
+        private static bool Hit(InventoryState s, Material m, string query)
+        {
+            if (query == null || query.Trim().Length == 0) return true;
+            var text = m.Name + " " + (m.IsOperating ? "تشغيلية" : "أساسية") + " " + InvMath.UnitLabel(s, m) + " " + (m.Section ?? "");
+            return InvMath.SearchHit(text, query);
         }
     }
 

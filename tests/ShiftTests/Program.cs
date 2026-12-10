@@ -207,6 +207,22 @@ class T
         Check(InvMath.UnitOfMaterial(s, "m_toum").SubPer == 1000, "the operating material carries its own unit into the output box");
     }
 
+
+    static void SearchTests()
+    {
+        Check(InvMath.FoldText("تومية") == InvMath.FoldText("توميه"), "search: ة and ه are the same letter");
+        Check(InvMath.FoldText("أحمد") == InvMath.FoldText("احمد"), "search: أ and ا are the same letter");
+        Check(InvMath.FoldText("كِيلو") == InvMath.FoldText("كيلو"), "search: diacritics are ignored");
+        Check(InvMath.SearchHit("تومية تشغيلية كجم", "توميه"), "search: a word in the middle is found");
+        Check(InvMath.SearchHit("تومية تشغيلية كجم", "تومية كجم"), "search: every word has to match");
+        Check(!InvMath.SearchHit("تومية تشغيلية كجم", "تومية لحمة"), "search: a missing word means no hit");
+        Check(InvMath.SearchHit("لحمة أساسية كجم", "كجم"), "search: the unit answers too");
+        Check(InvMath.SearchHit("لحمة أساسية كجم", "اساسيه"), "search: the kind answers, typed loosely");
+        Check(InvMath.SearchHit("لحمة", "") && InvMath.SearchHit("لحمة", "   "), "search: an empty box shows everything");
+        Check(InvMath.SearchHit("عيش", "عيش"), "search: a plain name matches itself");
+        Check(!InvMath.SearchHit("عيش", "لحمة"), "search: a different name does not match");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -239,6 +255,7 @@ class T
         QtyTests();
         StocktakeTests();
         PrepScreenRuleTests();
+        SearchTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

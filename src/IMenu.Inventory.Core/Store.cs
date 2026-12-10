@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 
 namespace IMenu.Inventory.Core
 {
@@ -239,6 +240,40 @@ namespace IMenu.Inventory.Core
 
         public static Material Material(InventoryState s, string id) => s.Materials.FirstOrDefault(m => m.Id == id);
         public static Unit Unit(InventoryState s, string id) => s.Units.FirstOrDefault(u => u.Id == id) ?? s.Units.FirstOrDefault();
+
+        /// <summary>
+        /// What a search compares: no diacritics, one shape for alef/ya/ta-marbuta, no tatweel, lower case.
+        /// So "توميه" finds "تومية" and "كيلو" finds "كجم" only when the text says so.
+        /// </summary>
+        public static string FoldText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            var sb = new StringBuilder(text.Length);
+            foreach (var raw in text)
+            {
+                var c = raw;
+                if (c >= '\u064B' && c <= '\u0652') continue;   // tashkeel
+                if (c == '\u0640') continue;                      // tatweel
+                if (c == '\u0623' || c == '\u0625' || c == '\u0622' || c == '\u0671') c = '\u0627';
+                else if (c == '\u0649') c = '\u064A';
+                else if (c == '\u0629') c = '\u0647';
+                else if (c == '\u0624') c = '\u0648';
+                else if (c == '\u0626') c = '\u064A';
+                sb.Append(char.ToLowerInvariant(c));
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>Every word in the query has to appear in the text. An empty query matches everything.</summary>
+        public static bool SearchHit(string text, string query)
+        {
+            var q = FoldText(query).Trim();
+            if (q.Length == 0) return true;
+            var hay = FoldText(text);
+            foreach (var word in q.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+                if (hay.IndexOf(word, StringComparison.Ordinal) < 0) return false;
+            return true;
+        }
 
         /// <summary>The unit a material is counted in, or null when the id is empty or unknown.</summary>
         public static Unit UnitOfMaterial(InventoryState s, string materialId)
