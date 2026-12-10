@@ -16,6 +16,22 @@ namespace IMenu.Inventory.Core
             => enabled && !string.Equals(seenOn, DayKey(now), StringComparison.Ordinal);
 
         /// <summary>
+        /// How long after one press the page ignores the next: a double click is one intention, and the
+        /// second press lands while the page is still moving.
+        /// </summary>
+        public const int ClickWindowMs = 250;
+
+        /// <summary>
+        /// Whether a press may change the page. Wrapping arithmetic, so a machine whose tick count rolls
+        /// over does not lock the page for ever.
+        /// </summary>
+        public static bool CanChange(int nowMs, int lastMs, bool dismissing)
+        {
+            if (dismissing) return false;
+            return unchecked((uint)(nowMs - lastMs)) >= ClickWindowMs;
+        }
+
+        /// <summary>
         /// Records that the page was seen: it writes the date and nothing else. It deliberately knows
         /// nothing about windows, so dismissing can never close one, and a settings block that is
         /// missing is not an error - the page still closes.

@@ -405,6 +405,12 @@ class T
         try { Intro.MarkSeen(null, day); } catch { threw = true; }
         Check(!threw, "intro dismiss: a missing settings block cannot throw, so the page still closes");
 
+        Check(!Intro.CanChange(1000, 880, false), "intro double click: a second press 120ms later is ignored");
+        Check(!Intro.CanChange(1000, 999, false), "intro double click: two presses a tick apart are one press");
+        Check(Intro.CanChange(1000, 750, false), "intro double click: a press a quarter second later counts");
+        Check(!Intro.CanChange(5000, 4900, true), "intro double click: nothing counts once the page is dismissing");
+        Check(Intro.CanChange(200, int.MaxValue - 100, false), "intro double click: a tick count that wraps round does not lock the page");
+
         var looksAtWindows = typeof(Intro).Assembly.GetReferencedAssemblies()
             .Any(a => a.Name != null && a.Name.StartsWith("Presentation", StringComparison.Ordinal));
         Check(!looksAtWindows, "intro dismiss: the date rule carries no window code, so it cannot close the app");

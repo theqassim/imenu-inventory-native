@@ -47,6 +47,8 @@ namespace IMenu.Inventory.App
         private readonly Action _onDone;
         private int _index;
         private int _anim;
+        private int _lastClick;
+        private bool _dismissing;
         private bool _entranceDone;
         private double _pageWidth = 1124;
 
@@ -242,7 +244,6 @@ namespace IMenu.Inventory.App
             _buttons.Margin = new Thickness(0, narrow ? 30 : 46, 0, 0);
             _steps.Margin = narrow ? new Thickness(30, 0, 0, 24) : new Thickness(48, 0, 0, 40);
 
-            _root.MinHeight = pageHeight > 0 ? pageHeight : 0;
         }
 
         // ================================================================== slides
@@ -292,7 +293,12 @@ namespace IMenu.Inventory.App
                     var to = active ? 26.0 : 6.0;
                     var a = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(160))
                     { BeginTime = TimeSpan.FromMilliseconds(150), EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd };
-                    a.Completed += (s, e) => { if (token != _anim) return; dot.BeginAnimation(FrameworkElement.WidthProperty, null); dot.Width = to; };
+                    a.Completed += (s, e) =>
+                    {
+                        if (token != _anim) return;
+                        try { dot.BeginAnimation(FrameworkElement.WidthProperty, null); dot.Width = to; }
+                        catch (Exception ex) { CrashLog.Write("intro dot done", ex); }
+                    };
                     dot.BeginAnimation(FrameworkElement.WidthProperty, a);
                 }
                 else dot.Width = active ? 26 : 6;
@@ -366,19 +372,40 @@ namespace IMenu.Inventory.App
             var dot0 = _dots[_index];
             var grow = new DoubleAnimation(6, 26, TimeSpan.FromMilliseconds(160))
             { BeginTime = TimeSpan.FromMilliseconds(480), EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd };
-            grow.Completed += (s, e) => { if (token != _anim) return; dot0.BeginAnimation(FrameworkElement.WidthProperty, null); dot0.Width = 26; };
+            grow.Completed += (s, e) =>
+            {
+                if (token != _anim) return;
+                try { dot0.BeginAnimation(FrameworkElement.WidthProperty, null); dot0.Width = 26; }
+                catch (Exception ex) { CrashLog.Write("intro dot grow done", ex); }
+            };
             dot0.BeginAnimation(FrameworkElement.WidthProperty, grow);
         }
 
         public void Next()
         {
+            if (!Gate()) return;
             if (_index >= Slides.Length - 1) { Finish(); return; }
             Step(1);
         }
 
         public void Prev()
         {
-            if (_index > 0) Step(-1);
+            if (_index <= 0) return;
+            if (!Gate()) return;
+            Step(-1);
+        }
+
+        /// <summary>
+        /// One click, one change. A double click lands its second press about a tenth of a second after the
+        /// first, while the page is still moving; that second press is the same intention, so it is ignored
+        /// rather than starting a second change on top of the first.
+        /// </summary>
+        private bool Gate()
+        {
+            var now = Environment.TickCount;
+            if (!Intro.CanChange(now, _lastClick, _dismissing)) return false;
+            _lastClick = now;
+            return true;
         }
 
         /// <summary>
@@ -404,13 +431,22 @@ namespace IMenu.Inventory.App
         /// </summary>
         public void Finish()
         {
+            if (_dismissing) return;
+            _dismissing = true;
+            try { _primary.IsEnabled = false; _ghost.IsEnabled = false; } catch (Exception ex) { CrashLog.Write("intro dismiss (buttons)", ex); }
             var done = _onDone;
             if (done == null) return;
+            // The page fades out first, then the next screen takes its place. That reads as a deliberate
+            // exit, and it keeps the second press of a double click on this page instead of letting it
+            // land on whatever the next screen happens to have in that spot.
+            try { Fade(_root, 0, 0, 180, _anim + 1, null); } catch (Exception ex) { CrashLog.Write("intro dismiss (fade)", ex); }
             var d = _root != null ? _root.Dispatcher : null;
             if (d == null) { Run(done); return; }
             try
             {
-                d.BeginInvoke(new Action(() => Run(done)), System.Windows.Threading.DispatcherPriority.Background);
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                timer.Tick += (s1, e1) => { timer.Stop(); Run(done); };
+                timer.Start();
             }
             catch (Exception ex)
             {
@@ -508,7 +544,12 @@ namespace IMenu.Inventory.App
             tt.Y = fromY;
             var a = new DoubleAnimation(fromY, toY, TimeSpan.FromMilliseconds(ms))
             { BeginTime = TimeSpan.FromMilliseconds(startMs), EasingFunction = Ease, FillBehavior = FillBehavior.HoldEnd };
-            a.Completed += (s, e) => { if (token != _anim) return; tt.BeginAnimation(TranslateTransform.YProperty, null); tt.Y = toY; };
+            a.Completed += (s, e) =>
+            {
+                if (token != _anim) return;
+                try { tt.BeginAnimation(TranslateTransform.YProperty, null); tt.Y = toY; }
+                catch (Exception ex) { CrashLog.Write("intro slide done", ex); }
+            };
             tt.BeginAnimation(TranslateTransform.YProperty, a);
         }
 
