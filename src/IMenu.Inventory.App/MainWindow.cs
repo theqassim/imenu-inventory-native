@@ -24,6 +24,8 @@ namespace IMenu.Inventory.App
         private readonly TextBlock _err = Ui.T("", 12, Ui.BrBad);
         private readonly Border _errBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 6, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 720 };
         private readonly TextBlock _chip = Ui.T("", 11, Ui.BrDim);
+        private TextBlock _themeLabel;
+        private ContentControl _themeIcon;
         private readonly Button _maxBtn;
         private readonly ScrollViewer _scroll;
 
@@ -76,6 +78,9 @@ namespace IMenu.Inventory.App
             };
             WindowChrome.SetIsHitTestVisibleInChrome(b, true);
             b.Click += click;
+            // hover reads the live palette, so it follows a theme switch without a rebuild
+            b.MouseEnter += (s2, e2) => b.Background = danger ? Ui.BrBad : Ui.BrPanel2;
+            b.MouseLeave += (s2, e2) => b.Background = Brushes.Transparent;
             return b;
         }
 
@@ -90,7 +95,6 @@ namespace IMenu.Inventory.App
             border.AppendChild(cp);
             var t = new ControlTemplate(typeof(Button)) { VisualTree = border };
             var trig = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-            trig.Setters.Add(new Setter(Border.BackgroundProperty, danger ? Ui.BrBad : Ui.BrPanel2, "bd"));
             t.Triggers.Add(trig);
             return t;
         }
@@ -147,10 +151,11 @@ namespace IMenu.Inventory.App
         private Button ThemeSwitch()
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(Icons.Icon(Theme.Dark ? "sun" : "moon", 13, Ui.BrDim, 1.6));
-            var label = Ui.T(Theme.Dark ? "فاتح" : "داكن", 12, Ui.BrDim);
-            label.Margin = new Thickness(6, 0, 0, 0);
-            row.Children.Add(label);
+            _themeIcon = new ContentControl { Content = Icons.Icon(Theme.Dark ? "sun" : "moon", 13, Ui.BrDim, 1.6), VerticalAlignment = VerticalAlignment.Center };
+            row.Children.Add(_themeIcon);
+            _themeLabel = Ui.T(Theme.Dark ? "فاتح" : "داكن", 12, Ui.BrDim);
+            _themeLabel.Margin = new Thickness(6, 0, 0, 0);
+            row.Children.Add(_themeLabel);
             var b = new Button
             {
                 Content = row, Background = Ui.BrPanel2, BorderThickness = new Thickness(1),
@@ -166,24 +171,67 @@ namespace IMenu.Inventory.App
 
         public void ToggleTheme()
         {
+            var before = AppState.State.Settings.Theme;
             AppState.State.Settings.Theme = Theme.Dark ? "light" : "dark";
-            AppState.Save();
-            ApplyTheme();
-            AppState.Flash = Theme.Dark ? "الوضع الغامق" : "الوضع الفاتح";
-            Refresh();
+            if (ApplyTheme())
+            {
+                AppState.Save();
+            }
+            else
+            {
+                AppState.State.Settings.Theme = before;
+            }
         }
 
-        /// <summary>Swaps every brush the window holds itself, then rebuilds the shell on the new palette.</summary>
-        private void ApplyTheme()
+        /// <summary>
+        /// Recolours the palette in place: every brush the app handed out is the same object, so the
+        /// screen, the sidebar, the title bar and any open dialog repaint where they are. No window
+        /// is rebuilt, so focus and scroll position are untouched. If anything throws, the previous
+        /// theme is put back and the error is shown instead of taking the app down.
+        /// </summary>
+        private bool ApplyTheme()
         {
-            Ui.SetTheme(AppState.State.Settings.Theme);
+            var before = Theme.Dark ? "dark" : "light";
+            try
+            {
+                Ui.SetTheme(AppState.State.Settings.Theme);
+                Repaint();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                CrashLog.Write("theme switch to " + AppState.State.Settings.Theme, ex);
+                try
+                {
+                    Ui.SetTheme(before);
+                    AppState.State.Settings.Theme = before;
+                    Repaint();
+                }
+                catch (Exception ex2)
+                {
+                    CrashLog.Write("theme rollback", ex2);
+                }
+                AppState.Error = "مش عارف أبدّل الثيم، رجعت للوضع اللي قبله: " + ex.Message;
+                Refresh();
+                return false;
+            }
+        }
+
+        /// <summary>The window's own pieces, for anything that is not holding a shared brush.</summary>
+        private void Repaint()
+        {
             Background = Ui.BrPage;
             _title.Foreground = Ui.BrTxt;
             _sub.Foreground = Ui.BrMute;
             _chip.Foreground = Ui.BrDim;
             _flash.Foreground = Ui.BrAcc;
             _err.Foreground = Ui.BrBad;
-            Content = Build();
+            _flashBox.Background = Ui.BrPanel2;
+            _flashBox.BorderBrush = Ui.BrAcc2;
+            _errBox.Background = Ui.BrPanel2;
+            _errBox.BorderBrush = Ui.BrBad;
+            if (_themeLabel != null) _themeLabel.Text = Theme.Dark ? "فاتح" : "داكن";
+            if (_themeIcon != null) _themeIcon.Content = Icons.Icon(Theme.Dark ? "sun" : "moon", 13, Ui.BrDim, 1.6);
         }
 
         // Keeps the maximized window inside the work area, so the taskbar stays visible (also on Windows 7).

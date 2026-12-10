@@ -16,9 +16,9 @@ namespace IMenu.Inventory.App
     /// </summary>
     public static class ShiftPickerDialog
     {
-        private static readonly Brush Teal = Ui.B(Color.FromRgb(0x9F, 0xE9, 0xD6));
-        private static readonly Brush BoxLine = Ui.B(Color.FromRgb(0x3A, 0x47, 0x57));
-        private static readonly Brush Ink = Ui.B(Color.FromRgb(4, 18, 15));
+        private static Brush Teal => Ui.BrAcc;
+        private static Brush BoxLine => Ui.BrLine;
+        private static Brush Ink => Ui.BrOnAcc;
 
         /// <summary>Returns the new selection, or null when the sheet was cancelled.</summary>
         public static List<string> Show(Window owner, StoreKind store, string date, IList<string> current)
@@ -51,7 +51,7 @@ namespace IMenu.Inventory.App
 
             var strip = new Border
             {
-                Background = Ui.Soft(Ui.Acc, 0x1A),
+                Background = Ui.BrAccSoft,
                 BorderBrush = Ui.BrAccLine,
                 BorderThickness = new Thickness(1),
                 CornerRadius = new CornerRadius(10),
@@ -162,7 +162,7 @@ namespace IMenu.Inventory.App
 
             if (locked)
             {
-                var tag = Ui.Tag("اتجردت", Ui.BrWarn, Ui.Soft(Ui.Amber, 0x1E));
+                var tag = Ui.Tag("اتجردت", Ui.BrWarn, Ui.BrWarnSoft);
                 tag.Margin = new Thickness(12, 0, 0, 0);
                 tag.VerticalAlignment = VerticalAlignment.Center;
                 tag.HorizontalAlignment = HorizontalAlignment.Left;

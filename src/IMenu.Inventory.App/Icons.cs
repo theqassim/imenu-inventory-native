@@ -69,7 +69,7 @@ namespace IMenu.Inventory.App
                 CornerRadius = new CornerRadius(size * 0.28),
                 Background = new LinearGradientBrush(Ui.Acc, Color.FromRgb(0x2B, 0x7F, 0x9E), 45)
             });
-            var ink = Ui.B(Color.FromRgb(4, 18, 15));
+            var ink = Ui.BrOnAcc;
             var mark = new System.Windows.Shapes.Path
             {
                 Data = Geometry.Parse("M8 12L16 8L24 12V21L16 25L8 21Z M8 12L16 16L24 12 M16 16V25"),
@@ -85,10 +85,10 @@ namespace IMenu.Inventory.App
         {
             var b = Ui.Btn(label, primary, onClick, small);
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(Icon(kind, small ? 13 : 15, primary ? Ui.B(Color.FromRgb(4, 18, 15)) : Ui.BrDim));
+            row.Children.Add(Icon(kind, small ? 13 : 15, primary ? Ui.BrOnAcc : Ui.BrDim));
             if (!string.IsNullOrEmpty(label))
             {
-                var t = Ui.T(label, small ? 12 : 13, primary ? Ui.B(Color.FromRgb(4, 18, 15)) : Ui.BrTxt, primary);
+                var t = Ui.T(label, small ? 12 : 13, primary ? Ui.BrOnAcc : Ui.BrTxt, primary);
                 t.Margin = new Thickness(6, 0, 0, 0);
                 row.Children.Add(t);
             }

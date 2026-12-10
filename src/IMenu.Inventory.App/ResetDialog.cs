@@ -77,7 +77,7 @@ namespace IMenu.Inventory.App
                 sheet.Close();
             });
             // the same red look as the mock, and it stays shut until the word is typed
-            var ink = Ui.B(Ui.Bg);
+            var ink = Ui.BrOnAcc;
             red.Background = Ui.BrBad;
             red.BorderBrush = Ui.BrBad;
             red.IsEnabled = false;

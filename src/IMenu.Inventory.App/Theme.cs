@@ -1,53 +1,58 @@
 using System;
 using System.Windows.Media;
+using IMenu.Inventory.Core;
 
 namespace IMenu.Inventory.App
 {
     /// <summary>
-    /// One palette, two skins. Every value here is copied from the approved mockup (dark) or derived
-    /// from it (light) so the two themes keep the same hierarchy and the same meaning per colour.
+    /// The tokens from <see cref="Palette"/>, as WPF colours. Nothing here is a decision: the values
+    /// live in the core palette so both themes can be tested without a Windows machine.
     /// </summary>
     public static class Theme
     {
         public static bool Dark = true;
 
-        // ---- dark: the approved artboard ------------------------------------------------
-        public static readonly Color DarkPage = C(0x0C1512);
-        public static readonly Color DarkPageTop = C(0x13221D);
-        public static readonly Color DarkSide = C(0x111D19);
-        public static readonly Color DarkField = C(0x111D19);
-        public static readonly Color DarkHover = C(0x16251F);
-        public static readonly Color DarkRowLine = C(0x1F2F29);
-        public static readonly Color DarkHeadLine = C(0x2E433B);
-        public static readonly Color DarkText = C(0xE8F0EC);
-        public static readonly Color DarkDim = C(0xA8B8B1);
-        public static readonly Color DarkMute = C(0x8FA39B);
-        public static readonly Color DarkGreen = C(0x5CE0A6);
-        public static readonly Color DarkGreen2 = C(0x2FB583);
-        public static readonly Color DarkBlue = C(0x5AA9FF);
-        public static readonly Color DarkRed = C(0xFF6B57);
-        public static readonly Color DarkRedName = C(0xFF8E7E);
-        public static readonly Color DarkAmber = C(0xF5B642);
-        public static readonly Color DarkTrack = C(0x24352F);
+        public static readonly Color DarkPage = Col("dark", "page");
+        public static readonly Color DarkPageTop = Col("dark", "pageTop");
+        public static readonly Color DarkSide = Col("dark", "side");
+        public static readonly Color DarkField = Col("dark", "field");
+        public static readonly Color DarkHover = Col("dark", "hover");
+        public static readonly Color DarkRowLine = Col("dark", "rowLine");
+        public static readonly Color DarkHeadLine = Col("dark", "headLine");
+        public static readonly Color DarkText = Col("dark", "text");
+        public static readonly Color DarkDim = Col("dark", "dim");
+        public static readonly Color DarkMute = Col("dark", "mute");
+        public static readonly Color DarkGreen = Col("dark", "green");
+        public static readonly Color DarkGreen2 = Col("dark", "green2");
+        public static readonly Color DarkBlue = Col("dark", "blue");
+        public static readonly Color DarkRed = Col("dark", "red");
+        public static readonly Color DarkRedName = Col("dark", "redName");
+        public static readonly Color DarkAmber = Col("dark", "amber");
+        public static readonly Color DarkTrack = Col("dark", "track");
 
-        // ---- light: the same design on paper --------------------------------------------
-        public static readonly Color LightPage = C(0xF7F5EF);
-        public static readonly Color LightPageTop = C(0xFFFFFF);
-        public static readonly Color LightSide = C(0xFFFFFF);
-        public static readonly Color LightField = C(0xFFFFFF);
-        public static readonly Color LightHover = C(0xF2F0E7);
-        public static readonly Color LightRowLine = C(0xECE8DD);
-        public static readonly Color LightHeadLine = C(0xD9D4C4);
-        public static readonly Color LightText = C(0x14201C);
-        public static readonly Color LightDim = C(0x44524C);
-        public static readonly Color LightMute = C(0x5F6D67);
-        public static readonly Color LightGreen = C(0x0F7F4F);
-        public static readonly Color LightGreen2 = C(0x0B6640);
-        public static readonly Color LightBlue = C(0x1F5FA8);
-        public static readonly Color LightRed = C(0xB8331F);
-        public static readonly Color LightRedName = C(0x8F2415);
-        public static readonly Color LightAmber = C(0x8A5C05);
-        public static readonly Color LightTrack = C(0xE7E3D7);
+        public static readonly Color LightPage = Col("light", "page");
+        public static readonly Color LightPageTop = Col("light", "pageTop");
+        public static readonly Color LightSide = Col("light", "side");
+        public static readonly Color LightField = Col("light", "field");
+        public static readonly Color LightHover = Col("light", "hover");
+        public static readonly Color LightRowLine = Col("light", "rowLine");
+        public static readonly Color LightHeadLine = Col("light", "headLine");
+        public static readonly Color LightText = Col("light", "text");
+        public static readonly Color LightDim = Col("light", "dim");
+        public static readonly Color LightMute = Col("light", "mute");
+        public static readonly Color LightGreen = Col("light", "green");
+        public static readonly Color LightGreen2 = Col("light", "green2");
+        public static readonly Color LightBlue = Col("light", "blue");
+        public static readonly Color LightRed = Col("light", "red");
+        public static readonly Color LightRedName = Col("light", "redName");
+        public static readonly Color LightAmber = Col("light", "amber");
+        public static readonly Color LightTrack = Col("light", "track");
+
+        private static Color Col(string theme, string key)
+        {
+            var v = Palette.Value(theme, key);
+            return Color.FromRgb((byte)((v >> 16) & 0xFF), (byte)((v >> 8) & 0xFF), (byte)(v & 0xFF));
+        }
 
         public static Color C(int rgb)
         {

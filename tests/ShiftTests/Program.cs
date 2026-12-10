@@ -223,6 +223,65 @@ class T
         Check(!InvMath.SearchHit("عيش", "لحمة"), "search: a different name does not match");
     }
 
+    static double Lum(int rgb)
+    {
+        Func<int, double> f = v =>
+        {
+            var c = v / 255.0;
+            return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * f((rgb >> 16) & 0xFF) + 0.7152 * f((rgb >> 8) & 0xFF) + 0.0722 * f(rgb & 0xFF);
+    }
+
+    static double Contrast(int a, int b)
+    {
+        var la = Lum(a); var lb = Lum(b);
+        var hi = Math.Max(la, lb); var lo = Math.Min(la, lb);
+        return (hi + 0.05) / (lo + 0.05);
+    }
+
+    // Both themes must carry every colour the UI can ask for: a theme that is missing a token is a
+    // theme that leaves a control unpainted, and that is what a half-applied switch looks like.
+    static void PaletteTests()
+    {
+        foreach (var theme in new[] { "dark", "light" })
+        {
+            var missing = Palette.Keys.Where(k => !Palette.Has(theme, k)).ToList();
+            Check(missing.Count == 0, "palette " + theme + ": every token the UI asks for is defined" +
+                (missing.Count == 0 ? "" : " (missing: " + string.Join(", ", missing) + ")"));
+            var unset = Palette.Keys.Where(k => Palette.Has(theme, k) && Palette.Value(theme, k) == 0).ToList();
+            Check(unset.Count == 0, "palette " + theme + ": no token left unset" +
+                (unset.Count == 0 ? "" : " (unset: " + string.Join(", ", unset) + ")"));
+            Check(Palette.Keys.Length >= 17, "palette " + theme + ": every role the screens use is listed");
+        }
+
+        var darkKeys = Palette.Map("dark").Keys.OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var lightKeys = Palette.Map("light").Keys.OrderBy(x => x, StringComparer.Ordinal).ToList();
+        Check(darkKeys.SequenceEqual(lightKeys), "palette: both themes define exactly the same tokens");
+
+        foreach (var theme in new[] { "dark", "light" })
+        {
+            var page = Palette.Value(theme, "page");
+            var side = Palette.Value(theme, "side");
+            foreach (var k in new[] { "text", "dim", "mute", "green", "green2", "blue", "red", "redName", "amber" })
+                Check(Contrast(Palette.Value(theme, k), page) >= 4.5,
+                    "palette " + theme + ": " + k + " reads on the page (>= 4.5:1)");
+            Check(Contrast(Palette.Value(theme, "text"), side) >= 4.5, "palette " + theme + ": text reads on the sidebar");
+            Check(Contrast(Palette.Value(theme, "headLine"), page) > 1.1, "palette " + theme + ": the header hairline shows on the page");
+            Check(Contrast(Palette.Value(theme, "rowLine"), page) > 1.05, "palette " + theme + ": the row hairline shows on the page");
+            Check(Contrast(Palette.Value(theme, "track"), page) > 1.05, "palette " + theme + ": the alert track shows on the page");
+            Check(Contrast(Palette.Value(theme, "green"), Palette.Value(theme, "track")) > 1.5,
+                "palette " + theme + ": the alert fill stands off its track");
+        }
+
+        Check(Palette.Keys.All(k => Palette.Value("dark", k) != Palette.Value("light", k)),
+            "palette: the light skin is a real second theme, not a copy");
+        Check(Lum(Palette.Value("dark", "page")) < 0.1 && Lum(Palette.Value("light", "page")) > 0.8,
+            "palette: the dark page is dark and the light page is light");
+        Check(Palette.IsDark("dark") && Palette.IsDark("") && !Palette.IsDark("light") && !Palette.IsDark("LIGHT"),
+            "palette: the theme name is read the same way by every caller");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -251,6 +310,7 @@ class T
         var r5 = ShiftStore.Apply(s, ShiftStore.Parse(Shift("A-3", 2, @"{""id"":999,""number"":""9"",""created_at"":""2026-12-10T11:00:00"",""total"":60,""items"":[{""product_id"":7,""qty"":1}]}", Ret(18, 999))), "wifi");
         Check(r5.RejectedReturns.Count == 0 && s.Sync.Returns.ContainsKey("r18"), "same return applies once its sale is recorded");
 
+        PaletteTests();
         PrepTests();
         QtyTests();
         StocktakeTests();

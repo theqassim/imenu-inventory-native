@@ -49,7 +49,7 @@ namespace IMenu.Inventory.App
             SetDate(Parse(date), false);
 
             MouseLeftButtonUp += (s, e) => Toggle();
-            MouseEnter += (s, e) => { if (!_popup.IsOpen) BorderBrush = Ui.B(Color.FromRgb(0x33, 0x41, 0x4F)); };
+            MouseEnter += (s, e) => { if (!_popup.IsOpen) BorderBrush = Ui.BrHeadLine; };
             MouseLeave += (s, e) => { if (!_popup.IsOpen) BorderBrush = Ui.BrLine; };
         }
 
@@ -193,7 +193,7 @@ namespace IMenu.Inventory.App
                 BorderThickness = new Thickness(1),
                 Cursor = Cursors.Hand,
                 Child = Ui.Num(d.Day.ToString(CultureInfo.InvariantCulture), 12,
-                    selected ? Ui.B(Ui.Bg) : (inMonth ? Ui.BrTxt : Ui.BrMute), selected)
+                    selected ? Ui.BrBg : (inMonth ? Ui.BrTxt : Ui.BrMute), selected)
             };
             if (b.Child is TextBlock tb) tb.TextAlignment = TextAlignment.Center;
             b.MouseEnter += (s, e) => { if (!selected) b.Background = Ui.BrPanel2; };

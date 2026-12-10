@@ -51,12 +51,8 @@ namespace IMenu.Inventory.App
                     MinHeight = 46,
                     Child = cells[i]
                 };
-                var st = new Style(typeof(Border));
-                st.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent));
-                var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-                over.Setters.Add(new Setter(Border.BackgroundProperty, Ui.BrPanel2));
-                st.Triggers.Add(over);
-                host.Style = st;
+                host.MouseEnter += (a, e) => host.Background = Ui.BrPanel2;
+                host.MouseLeave += (a, e) => host.Background = Brushes.Transparent;
                 Grid.SetRow(host, index);
                 Grid.SetColumn(host, i);
                 grid.Children.Add(host);
@@ -585,7 +581,7 @@ namespace IMenu.Inventory.App
         private Button ShiftButton(InventoryState s)
         {
             var span = InvMath.Span(s, _shifts);
-            var teal = Ui.B(Color.FromRgb(0x9F, 0xE9, 0xD6));
+            var teal = Ui.BrAcc;
             var b = Ui.Btn("", false, (a, c) =>
             {
                 var picked = ShiftPickerDialog.Show(_win, _store, _date, _shifts);
@@ -593,7 +589,7 @@ namespace IMenu.Inventory.App
                 _shifts = picked;
                 _win.Refresh();
             });
-            b.Background = Ui.Soft(Ui.Acc, 0x1A);
+            b.Background = Ui.BrAccSoft;
             b.BorderBrush = Ui.BrAccLine;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(Icons.Icon("calendar", 15, span.Any ? teal : Ui.BrAcc));
@@ -854,7 +850,7 @@ namespace IMenu.Inventory.App
             var restPart = total > 0 ? Math.Max(0.02, restValue / total) : 0.5;
             host.ColumnDefinitions[0].Width = new GridLength(restPart, GridUnitType.Star);
             host.ColumnDefinitions[2].Width = new GridLength(Math.Max(0.02, 1 - restPart), GridUnitType.Star);
-            var green = new Border { Background = Ui.B(Green()), CornerRadius = new CornerRadius(0, 3, 3, 0), Margin = new Thickness(0) };
+            var green = new Border { Background = Ui.BrGreen, CornerRadius = new CornerRadius(0, 3, 3, 0), Margin = new Thickness(0) };
             Grid.SetColumn(green, 0);
             host.Children.Add(green);
             var blue = new Border { Background = Ui.BrBlue, CornerRadius = new CornerRadius(3, 0, 0, 3) };
@@ -904,8 +900,8 @@ namespace IMenu.Inventory.App
             var cells = new[]
             {
                 Ui.T("الخامة", 13, Ui.BrMute, false, FontWeights.Medium),
-                Swatched("رصيد المطعم", Ui.Green),
-                Swatched("رصيد المصنع", Ui.Blue),
+                Swatched("رصيد المطعم", Ui.BrGreen),
+                Swatched("رصيد المصنع", Ui.BrBlue),
                 Ui.T("القيمة (ج.م)", 13, Ui.BrMute, false, FontWeights.Medium),
                 Ui.T("الحالة", 13, Ui.BrMute, false, FontWeights.Medium)
             };
@@ -920,10 +916,10 @@ namespace IMenu.Inventory.App
         }
 
         /// <summary>Header label with the 8x8 colour square that says which store the column belongs to.</summary>
-        private static UIElement Swatched(string label, Color colour)
+        private static UIElement Swatched(string label, Brush colour)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            var sq = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = Ui.B(colour), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var sq = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(2), Background = colour, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             row.Children.Add(Ui.T(label, 13, Ui.BrMute, false, FontWeights.Medium));
             row.Children.Add(sq);
             return row;
@@ -994,12 +990,8 @@ namespace IMenu.Inventory.App
             };
             if (state != "low")
             {
-                var st = new Style(typeof(Border));
-                st.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent));
-                var over = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
-                over.Setters.Add(new Setter(Border.BackgroundProperty, Ui.BrPanel2));
-                st.Triggers.Add(over);
-                host.Style = st;
+                host.MouseEnter += (a, e) => host.Background = Ui.BrPanel2;
+                host.MouseLeave += (a, e) => host.Background = Brushes.Transparent;
             }
             return host;
         }
