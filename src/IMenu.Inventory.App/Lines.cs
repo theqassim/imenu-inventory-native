@@ -61,7 +61,9 @@ namespace IMenu.Inventory.App
             if (line != null && !string.IsNullOrEmpty(line.MaterialId)) ui.Pick.SelectKey(line.MaterialId);
 
             ui.Qty = new QtyBox();
-            ui.Qty.SetUnit(UnitOf(line == null ? null : line.MaterialId));
+            // the unit follows the material the picker already shows: a fresh line comes with the
+            // first material selected, and its كجم + جرام fields must be there from the start
+            ui.Qty.SetUnit(UnitOf(ui.Pick.SelectedKey));
             if (line != null && line.Qty > 0) ui.Qty.Text = InvMath.Round(line.Qty).ToString("0.###");
             ui.Loss = F.Input(line != null && line.LossPct.HasValue ? line.LossPct.Value.ToString("0.##") : "", true);
 
@@ -97,12 +99,7 @@ namespace IMenu.Inventory.App
             _rows.Children.Add(host);
         }
 
-        private static Unit UnitOf(string materialId)
-        {
-            var s = AppState.State;
-            var m = string.IsNullOrEmpty(materialId) ? null : InvMath.Material(s, materialId);
-            return m == null ? null : InvMath.Unit(s, m.UnitId);
-        }
+        private static Unit UnitOf(string materialId) => InvMath.UnitOfMaterial(AppState.State, materialId);
 
         public List<RecipeLine> Read()
         {

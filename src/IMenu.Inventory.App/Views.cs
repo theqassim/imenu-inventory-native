@@ -651,7 +651,7 @@ namespace IMenu.Inventory.App
             var s = V.S;
             var root = new StackPanel();
             root.Children.Add(V.Bar(
-                Icons.With("plus", "وصفة تحضير جديدة", true, (a, b) => { if (Entry.PrepRecipe(_win, null)) _win.Refresh(); })));
+                Icons.With("plus", "وصفة تحضير جديدة", true, (a, b) => { Entry.PrepRecipe(_win, null); _win.Refresh(); })));
 
             if (s.PrepRecipes.Count == 0)
                 root.Children.Add(Ui.Card(Ui.T("لسه مفيش وصفات تحضير — التومية وأمثالها بتتعمل هنا من الخامات الأساسية", 13, Ui.BrMute)));
@@ -669,7 +669,7 @@ namespace IMenu.Inventory.App
                 var id = r.Id;
                 var run = Icons.With("check", "تشغيل", true, (a, b) => { if (Entry.RunPrep(_win, id)) _win.Refresh(); }, true);
                 run.Margin = new Thickness(6, 0, 0, 0);
-                actions.Children.Add(Icons.With("edit", "تعديل", false, (a, b) => { if (Entry.PrepRecipe(_win, id)) _win.Refresh(); }, true));
+                actions.Children.Add(Icons.With("edit", "تعديل", false, (a, b) => { Entry.PrepRecipe(_win, id); _win.Refresh(); }, true));
                 actions.Children.Add(run);
                 Grid.SetColumn(actions, 1);
                 head.Children.Add(actions);

@@ -186,6 +186,27 @@ class T
         Check(again.CountRecords.Count == 1 && again.CountRecords[0].Id == back.CountRecords[0].Id, "the new file reloads as one record, same id");
     }
 
+
+    static void PrepScreenRuleTests()
+    {
+        var s = InventoryState.CreateEmpty();
+        s.Materials.Add(new Material { Id = "m_kg", Name = "لحمة", UnitId = "u_kg" });
+        s.Materials.Add(new Material { Id = "m_pc", Name = "عيش", UnitId = "u_pc" });
+
+        var kg = InvMath.UnitOfMaterial(s, "m_kg");
+        Check(kg != null && kg.SubPer == 1000, "a kilo material gives the kilo unit, so the box opens كجم + جرام");
+        double v; string err;
+        Check(Qty.TryParse("2", "250", kg, out v, out err) && Math.Abs(v - 2.25) < 1e-9, "the kilo and gram fields together give one number");
+        Check(InvMath.UnitOfMaterial(s, "m_pc").SubPer == 0, "a piece material has no gram field");
+        Check(InvMath.UnitOfMaterial(s, "") == null && InvMath.UnitOfMaterial(s, "nope") == null, "an empty or unknown line has no unit");
+
+        // what the new-recipe button needs before it can open
+        Check(InvMath.OperatingMaterials(s).Count == 0, "base materials only: a prep recipe has nothing to produce");
+        s.Materials.Add(new Material { Id = "m_toum", Name = "تومية", UnitId = "u_kg", Kind = "operating" });
+        Check(InvMath.OperatingMaterials(s).Count == 1, "one operating material is enough for the recipe sheet");
+        Check(InvMath.UnitOfMaterial(s, "m_toum").SubPer == 1000, "the operating material carries its own unit into the output box");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -217,6 +238,7 @@ class T
         PrepTests();
         QtyTests();
         StocktakeTests();
+        PrepScreenRuleTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

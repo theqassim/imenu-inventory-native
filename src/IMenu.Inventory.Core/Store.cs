@@ -240,6 +240,17 @@ namespace IMenu.Inventory.Core
         public static Material Material(InventoryState s, string id) => s.Materials.FirstOrDefault(m => m.Id == id);
         public static Unit Unit(InventoryState s, string id) => s.Units.FirstOrDefault(u => u.Id == id) ?? s.Units.FirstOrDefault();
 
+        /// <summary>The unit a material is counted in, or null when the id is empty or unknown.</summary>
+        public static Unit UnitOfMaterial(InventoryState s, string materialId)
+        {
+            var m = string.IsNullOrEmpty(materialId) ? null : Material(s, materialId);
+            return m == null ? null : Unit(s, m.UnitId);
+        }
+
+        /// <summary>What a prep recipe can produce: the operating materials. Empty means no recipe can be made yet.</summary>
+        public static List<Material> OperatingMaterials(InventoryState s)
+            => s.Materials.Where(m => m.IsOperating).ToList();
+
         public static string UnitLabel(InventoryState s, Material m)
         {
             var u = m == null ? null : Unit(s, m.UnitId);

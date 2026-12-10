@@ -51,12 +51,7 @@ namespace IMenu.Inventory.App
             return TodayText();
         }
 
-        private static Unit UnitOf(string materialId)
-        {
-            var s = AppState.State;
-            var m = string.IsNullOrEmpty(materialId) ? null : InvMath.Material(s, materialId);
-            return m == null ? null : InvMath.Unit(s, m.UnitId);
-        }
+        private static Unit UnitOf(string materialId) => InvMath.UnitOfMaterial(AppState.State, materialId);
 
         // ---------------------------------------------------------------- materials
         public static bool Material(Window owner, string id)
@@ -412,16 +407,49 @@ namespace IMenu.Inventory.App
         {
             var s = AppState.State;
             var existing = id == null ? null : s.PrepRecipes.FirstOrDefault(r => r.Id == id);
-            var operating = s.Materials.Where(m => m.IsOperating).ToList();
+            var operating = InvMath.OperatingMaterials(s);
             if (operating.Count == 0)
             {
-                AppState.Flash = "ضيف خامة تشغيلية الأول (نوعها: تشغيلية) وبعدها اعمل وصفة التحضير";
+                // the sheet needs an operating material as its output; say it out loud and open the screen
+                // that creates one instead of returning quietly
+                AppState.Flash = "محتاج خامة تشغيلية الأول (من الخامات والوحدات: النوع = تشغيلية) وبعدها اعمل وصفة التحضير";
+                var go = NoOperatingSheet(owner);
+                if (go && owner is MainWindow) ((MainWindow)owner).Navigate("materials");
                 return false;
             }
+
+            try
+            {
+                return PrepRecipeSheet(owner, existing);
+            }
+            catch (Exception ex)
+            {
+                AppState.Error = "مش عارف أفتح وصفة التحضير: " + ex.Message;
+                return false;
+            }
+        }
+
+        /// <summary>True when he asked to go to the materials screen.</summary>
+        private static bool NoOperatingSheet(Window owner)
+        {
+            var sheet = new Sheet(owner, "محتاج خامة تشغيلية", 560, 300,
+                "وصفة التحضير بتحول خامات أساسية لخامة تشغيلية، ومحتاجة الخامة دي تكون موجودة الأول", "recipe");
+            sheet.Body.Children.Add(Ui.T("روح للخامات والوحدات، اعمل خامة جديدة وخلي نوعها \"خامة تشغيلية\" — زي التومية أو الصلصة. بعدها ارجع هنا واعمل الوصفة، واختارها في خانة الخامة الناتجة.", 13, Ui.BrDim));
+            var go = false;
+            sheet.AddButton("unit", "افتح الخامات والوحدات", true, (a, b) => { go = true; sheet.Ok = true; sheet.Close(); });
+            sheet.AddButton("close", "تمام", false, (a, b) => { sheet.Ok = false; sheet.Close(); });
+            sheet.Run();
+            return go;
+        }
+
+        private static bool PrepRecipeSheet(Window owner, PrepRecipe existing)
+        {
+            var s = AppState.State;
 
             var sheet = new Sheet(owner, existing == null ? "وصفة تحضير جديدة" : "تعديل وصفة تحضير", 720, 520,
                 "خامات أساسية تتحول لخامة تشغيلية في المصنع");
             var name = F.Input(existing == null ? "" : existing.Name);
+            var operating = InvMath.OperatingMaterials(s);
             var output = new Picker();
             output.SetItems(operating.Select(m => new PickerItem(m.Id, m.Name, InvMath.UnitLabel(s, m))).ToList());
             if (existing != null) output.SelectKey(existing.OutputMaterialId);
