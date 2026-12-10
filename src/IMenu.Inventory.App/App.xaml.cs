@@ -13,6 +13,9 @@ namespace IMenu.Inventory.App
             base.OnStartup(e);
             AppState.Init();
             Ui.Init();
+            // the native SQLite driver has to sit beside the exe; say so in plain Arabic if it is not
+            var interop = IMenu.Inventory.Core.CashierReader.InteropProblem();
+            if (interop != null) AppState.Error = interop;
             SyncService.Start();
             Shortcut.EnsureOnDesktop();
             var win = new MainWindow();

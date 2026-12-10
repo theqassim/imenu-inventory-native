@@ -21,4 +21,20 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
   </ItemGroup>
+
+  <!--
+    System.Data.SQLite on .NET Framework loads its native half from x86\ or x64\ beside the exe.
+    The package copies it into the build output, but "dotnet publish" does not carry it along, so the
+    published folder ends up with the managed System.Data.SQLite.dll and no interop: the pull then
+    dies with "DLL 'SQLite.Interop.dll' ... module could not be found (0x8007007E)".
+    Copy both architectures next to the exe on every publish, and stop loudly if the package ever
+    stops putting them in the build output.
+  -->
+  <Target Name="CopySqliteInteropToPublish" AfterTargets="Publish" Condition="'$(TargetFramework)' == 'net48'">
+    <Error Condition="!Exists('$(OutDir)x86/SQLite.Interop.dll') Or !Exists('$(OutDir)x64/SQLite.Interop.dll')"
+           Text="SQLite.Interop.dll (x86/x64) is missing from the build output '$(OutDir)'. It ships inside the System.Data.SQLite.Core package - restore and build again, then publish." />
+    <Copy SourceFiles="$(OutDir)x86/SQLite.Interop.dll" DestinationFolder="$(PublishDir)x86" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(OutDir)x64/SQLite.Interop.dll" DestinationFolder="$(PublishDir)x64" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="SQLite interop copied to the publish folder: $(PublishDir)x86 and $(PublishDir)x64" />
+  </Target>
 </Project>

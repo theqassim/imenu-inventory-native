@@ -40,7 +40,7 @@ namespace IMenu.Inventory.Core
             }
             catch (Exception ex)
             {
-                data.Error = ex.Message;
+                data.Error = Explain(ex);
             }
             finally
             {
@@ -48,6 +48,43 @@ namespace IMenu.Inventory.Core
                     try { if (File.Exists(f)) File.Delete(f); } catch { }
             }
             return data;
+        }
+
+        /// <summary>
+        /// On .NET Framework the native half of the driver, SQLite.Interop.dll, has to sit in x86\ or x64\
+        /// beside the exe. Returns null when it is where the loader looks (or when the runtime sorts it out
+        /// itself, as on .NET 8), else a plain Arabic sentence naming the file.
+        /// </summary>
+        public static string InteropProblem()
+        {
+#if NETFRAMEWORK
+            try
+            {
+                var dir = AppDomain.CurrentDomain.BaseDirectory;
+                if (File.Exists(Path.Combine(dir, "SQLite.Interop.dll"))) return null;
+                var arch = Environment.Is64BitProcess ? "x64" : "x86";
+                var expected = Path.Combine(dir, arch, "SQLite.Interop.dll");
+                if (File.Exists(expected)) return null;
+                return "ملف SQLite.Interop.dll مش موجود جنب البرنامج. لازم يكون في مجلد " + arch +
+                       " جوه مجلد البرنامج: " + expected +
+                       ". شغّل build-windows.cmd تاني، وبعدها افتح البرنامج من dist\\IMenuInventory.";
+            }
+            catch { return null; }
+#else
+            return null;
+#endif
+        }
+
+        /// <summary>Plain Arabic instead of a raw HRESULT when the native driver is missing.</summary>
+        private static string Explain(Exception ex)
+        {
+            var text = ex == null ? "" : ex.ToString();
+            var problem = InteropProblem();
+            var looksLikeInterop = text.IndexOf("SQLite.Interop", StringComparison.OrdinalIgnoreCase) >= 0
+                                   || text.IndexOf("0x8007007E", StringComparison.OrdinalIgnoreCase) >= 0
+                                   || text.IndexOf("Unable to load DLL", StringComparison.OrdinalIgnoreCase) >= 0;
+            if (problem != null && looksLikeInterop) return problem;
+            return ex == null ? "" : ex.Message;
         }
 
         /// <summary>The cashier stores product names and descriptions as JSON text {"ar":"..","en":".."}. Returns the Arabic text, else English, else the raw text.</summary>
