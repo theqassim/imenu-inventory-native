@@ -3,6 +3,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Application.Resources>
 
+    <!-- Replaced by Ui.SetTheme when the palette changes; these are the dark defaults. -->
+    <SolidColorBrush x:Key="UiScrollThumb" Color="#2A3440"/>
+    <SolidColorBrush x:Key="UiScrollThumbHover" Color="#3D4B5A"/>
+
     <!-- Thin dark scrollbars everywhere, no arrows, thumb widens on hover. -->
     <Style x:Key="UiScrollPage" TargetType="RepeatButton">
       <Setter Property="OverridesDefaultStyle" Value="True"/>
@@ -25,15 +29,15 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Thumb">
-            <Border x:Name="Bar" Width="5" CornerRadius="2.5" Background="#2A3440" HorizontalAlignment="Center"/>
+            <Border x:Name="Bar" Width="5" CornerRadius="2.5" Background="{DynamicResource UiScrollThumb}" HorizontalAlignment="Center"/>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Bar" Property="Width" Value="9"/>
-                <Setter TargetName="Bar" Property="Background" Value="#3D4B5A"/>
+                <Setter TargetName="Bar" Property="Background" Value="{DynamicResource UiScrollThumbHover}"/>
               </Trigger>
               <Trigger Property="IsDragging" Value="True">
                 <Setter TargetName="Bar" Property="Width" Value="9"/>
-                <Setter TargetName="Bar" Property="Background" Value="#4A5A6B"/>
+                <Setter TargetName="Bar" Property="Background" Value="{DynamicResource UiScrollThumbHover}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -49,11 +53,11 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Thumb">
-            <Border x:Name="Bar" Height="5" CornerRadius="2.5" Background="#2A3440" VerticalAlignment="Center"/>
+            <Border x:Name="Bar" Height="5" CornerRadius="2.5" Background="{DynamicResource UiScrollThumb}" VerticalAlignment="Center"/>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Bar" Property="Height" Value="9"/>
-                <Setter TargetName="Bar" Property="Background" Value="#3D4B5A"/>
+                <Setter TargetName="Bar" Property="Background" Value="{DynamicResource UiScrollThumbHover}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>

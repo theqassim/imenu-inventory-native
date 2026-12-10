@@ -28,6 +28,7 @@ namespace IMenu.Inventory.App
         private ContentControl _themeIcon;
         private readonly Button _maxBtn;
         private readonly ScrollViewer _scroll;
+        private ScrollViewer _sideScroll;
 
         public MainWindow()
         {
@@ -307,7 +308,19 @@ namespace IMenu.Inventory.App
             AddGroup(sideStack, "النظام");
             AddNav(sideStack, "archive", "الأرشيف", "archive");
             AddNav(sideStack, "settings", "الإعدادات", "gear");
-            side.Child = sideStack;
+            // The menu used to sit straight in the border: with no scroll viewer it measured as tall as
+            // its items, the window clipped the overflow, and the wheel had nothing to turn. The grid row
+            // gives the border a bounded height, the scroll viewer fills it, and the list scrolls inside.
+            _sideScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false,
+                Focusable = false,
+                Content = sideStack
+            };
+            ScrollViewer.SetPanningMode(_sideScroll, PanningMode.VerticalOnly);
+            side.Child = _sideScroll;
             root.Children.Add(side);
 
             var main = new Grid();
@@ -397,6 +410,17 @@ namespace IMenu.Inventory.App
             b.BorderBrush = Brushes.Transparent;
         }
 
+        /// <summary>Brings the selected menu item into view after layout, so a short window still shows it.</summary>
+        private void KeepActiveNavVisible()
+        {
+            Button active;
+            if (_sideScroll == null || !_navButtons.TryGetValue(_route, out active)) return;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { active.BringIntoView(); } catch { }
+            }), System.Windows.Threading.DispatcherPriority.Loaded);
+        }
+
         /// <summary>The one line the mockup keeps opposite the title: when the cashier last answered.</summary>
         private static string LastSyncText()
         {
@@ -431,6 +455,7 @@ namespace IMenu.Inventory.App
             }
             _title.Text = title;
             _sub.Text = sub;
+            KeepActiveNavVisible();
             var fl = AppState.Flash; AppState.Flash = null;
             _flash.Text = fl ?? "";
             _flashBox.Visibility = string.IsNullOrEmpty(fl) ? Visibility.Collapsed : Visibility.Visible;

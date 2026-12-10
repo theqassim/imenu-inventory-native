@@ -80,6 +80,17 @@ namespace IMenu.Inventory.App
         public static void Init()
         {
             Application.Current.Resources["UiFont"] = Font;
+            PublishResources();
+        }
+
+        /// <summary>The two colours the scroll bars in App.xaml read. Called on every theme change and
+        /// once at startup, because the palette is first built before the application exists.</summary>
+        private static void PublishResources()
+        {
+            var app = Application.Current;
+            if (app == null) return;
+            app.Resources["UiScrollThumb"] = B(Theme.Dark ? Theme.C(0x2A3440) : Theme.C(0xCFC9B8));
+            app.Resources["UiScrollThumbHover"] = B(Theme.Dark ? Theme.C(0x3D4B5A) : Theme.C(0xB9B2A0));
         }
 
         /// <summary>Switches the whole app between the approved dark skin and its light twin, in place.</summary>
@@ -139,6 +150,8 @@ namespace IMenu.Inventory.App
             PaintPage();
             PaintLowRow();
             PaintBar();
+
+            PublishResources();
         }
 
         /// <summary>Recolours a shared brush in place. A frozen brush cannot be changed, so a fresh one
