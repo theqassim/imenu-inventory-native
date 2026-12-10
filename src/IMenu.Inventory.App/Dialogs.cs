@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using IMenu.Inventory.Core;
 
 namespace IMenu.Inventory.App
 {
@@ -353,7 +354,7 @@ namespace IMenu.Inventory.App
         private readonly TextBlock _note = Ui.T("", 11, Ui.BrMute);
         private readonly Popup _popup = new Popup { AllowsTransparency = true, StaysOpen = false, Placement = PlacementMode.Bottom };
         private readonly StackPanel _list = new StackPanel();
-        private readonly TextBox _search = F.Input("");
+        private readonly TextBox _search = F.Input("", false, "ابحث في القائمة");
         private readonly StackPanel _popupStack = new StackPanel();
 
         public List<PickerItem> Items = new List<PickerItem>();
@@ -444,10 +445,13 @@ namespace IMenu.Inventory.App
         private void Toggle()
         {
             if (_popup.IsOpen) { _popup.IsOpen = false; return; }
-            _search.Visibility = Items.Count > 7 ? Visibility.Visible : Visibility.Collapsed;
+            // every list you pick from gets the box; only a two-option switch keeps the plain look
+            _search.Visibility = Items.Count > 2 ? Visibility.Visible : Visibility.Collapsed;
             _search.Text = "";
             RenderList();
             _popup.IsOpen = true;
+            if (_search.Visibility == Visibility.Visible)
+                Dispatcher.BeginInvoke((Action)(() => { _search.Focus(); _search.SelectAll(); }));
         }
 
         private void RenderList()
@@ -456,8 +460,8 @@ namespace IMenu.Inventory.App
             var q = (_search.Text ?? "").Trim();
             foreach (var item in Items)
             {
-                if (q.Length > 0 && item.Caption.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0
-                    && (item.Note ?? "").IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                // same rule as the materials screen: tolerant Arabic fold, every word must match
+                if (!InvMath.SearchHit(item.Caption + " " + (item.Note ?? ""), q)) continue;
                 _list.Children.Add(RowFor(item));
             }
             if (_list.Children.Count == 0)

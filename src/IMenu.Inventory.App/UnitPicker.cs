@@ -26,6 +26,9 @@ namespace IMenu.Inventory.App
             var builtinHost = new StackPanel();
             var customHost = new StackPanel();
             var addBox = new StackPanel { Visibility = Visibility.Collapsed };
+            // the units list is a list like any other: it gets the same box
+            var search = new SearchBox("ابحث باسم الوحدة", 508);
+            search.Margin = new Thickness(0, 0, 0, 10);
 
             Action render = null;
             render = () =>
@@ -33,7 +36,8 @@ namespace IMenu.Inventory.App
                 builtinHost.Children.Clear();
                 customHost.Children.Clear();
 
-                foreach (var u in s.Units.Where(x => x.Builtin))
+                var q = search.Text;
+                foreach (var u in s.Units.Where(x => x.Builtin && InvMath.SearchHit(x.Name + " " + (x.SubName ?? ""), q)))
                     builtinHost.Children.Add(RowFor(u, false, id =>
                     {
                         result = id;
@@ -42,10 +46,10 @@ namespace IMenu.Inventory.App
                         sheet.Close();
                     }, sheet, render));
 
-                var custom = s.Units.Where(x => !x.Builtin).ToList();
+                var custom = s.Units.Where(x => !x.Builtin && InvMath.SearchHit(x.Name + " " + (x.SubName ?? ""), q)).ToList();
                 if (custom.Count == 0)
                 {
-                    var empty = Ui.T("لسه مفيش وحدات مضافة", 12, Ui.BrMute);
+                    var empty = Ui.T(q.Trim().Length > 0 ? "مفيش وحدة بالاسم ده" : "لسه مفيش وحدات مضافة", 12, Ui.BrMute);
                     empty.HorizontalAlignment = HorizontalAlignment.Center;
                     empty.Margin = new Thickness(0, 8, 0, 8);
                     customHost.Children.Add(empty);
@@ -60,6 +64,8 @@ namespace IMenu.Inventory.App
                     }, sheet, render));
             };
 
+            search.Changed += (a, b) => render();
+            sheet.Body.Children.Add(search);
             sheet.Body.Children.Add(builtinHost);
 
             var hint = Ui.T("وحداتك المضافة • اضغط مطولاً للحذف", 11, Ui.BrMute);
