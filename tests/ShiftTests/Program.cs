@@ -660,6 +660,82 @@ class T
               "build-onefile: the final line keeps its shape");
     }
 
+    // The stores card on the dashboard is one grid: row i of the store values sits beside row i of the
+    // alerts, so the figures share a line with what is opposite them. Two stacks side by side drifted
+    // apart as soon as one row grew - that is what he saw in the screenshot.
+    static void StoreCardTests()
+    {
+        var empty = InventoryState.CreateEmpty();
+        var zero = StoreCard.StoreLines(empty);
+        Check(zero.Count == 2, "stores card: two store rows even with both stores empty");
+        Check(zero[0].Label.Contains("المصنع") && zero[1].Label.Contains("المطعم"), "stores card: the factory row is first, the restaurant row second");
+        Check(zero[0].Value.Contains("0") && zero[1].Value.Contains("0"), "stores card: an empty store reads 0, never a blank");
+        Check(zero.All(r => r.IsQuantity), "stores card: an amount is drawn in the number font, so the currency never swaps with the digits");
+        var quiet = StoreCard.AlertLines(empty);
+        Check(quiet.Count == 1 && quiet[0].Level == "mute" && quiet[0].Value.Length == 0, "stores card: a quiet day is one muted row with no figure");
+        Check(StoreCard.RowCount(empty) == 2, "stores card: the card is two rows tall when there is nothing to alert");
+
+        var s = FilterState();
+        var real = StoreCard.StoreLines(s);
+        Check(real.Count == 2 && real[0].Value != zero[0].Value && real[1].Value != zero[1].Value,
+              "stores card: a store with stock shows its own figure (" + real[0].Value + " / " + real[1].Value + ")");
+        Check(real[0].Value.Contains("1,100"), "stores card: the factory figure is the real one, grouped");
+        Check(real[1].Value.Contains("370"), "stores card: the restaurant figure is the real one");
+
+        var alerts = StoreCard.AlertLines(s);
+        Check(alerts.Count == 3 && alerts.All(a => a.Level == "warn" && a.IsQuantity),
+              "stores card: each material under its alert is one warning row per store, with a quantity");
+        Check(alerts.All(a => a.Label.Contains(" في ") && a.Value.Contains("كجم")),
+              "stores card: the warning row names the store and shows the balance in its unit");
+        Check(StoreCard.RowCount(s) == 3, "stores card: three alerts make the card three rows on both sides");
+
+        s.Products.Add(new Product { Id = 7, Name = "شاورما" });
+        var withRecipeGap = StoreCard.AlertLines(s);
+        Check(withRecipeGap.Count == 4 && withRecipeGap[3].Level == "bad" && withRecipeGap[3].Label.Contains("منتج من غير وصفة"),
+              "stores card: products with no recipe are the last alert row");
+        Check(StoreCard.RowCount(s) == 4, "stores card: one more alert makes the card one row taller on both sides");
+        Check(StoreCard.AlertLines(s, 1).Count == 1, "stores card: the alert side honours its row limit");
+
+        var every = StoreCard.StoreLines(s).Concat(StoreCard.AlertLines(s)).ToList();
+        Check(every.All(r => !r.Label.Contains("\n") && !r.Value.Contains("\n")), "stores card: every row is a single line, so nothing can wrap and push the row under it");
+        Check(StoreCard.StoreLines(s).Count == StoreCard.StoreLines(empty).Count,
+              "stores card: the store side always has the same number of rows, whatever the numbers are");
+    }
+
+    // The card has to stay one grid: two stacks in a two-column uniform grid is exactly what drifted in
+    // his screenshot, so the source is held to the shape that cannot drift.
+    static void StoreCardLayoutTests()
+    {
+        var views = SourceFile("src", "IMenu.Inventory.App", "Views.cs");
+        Check(views != null, "stores card: the dashboard source is where the suite can read it");
+        if (views == null) return;
+        var block = Slice(views, "// stores + alerts: one grid", "root.Children.Add(Ui.Card(low));");
+        Check(block != null, "stores card: the card is built in one block");
+        if (block == null) return;
+
+        Check(block.Contains("var low = new Grid();"), "stores card: one grid, not two stacked cards");
+        Check(Count(block, "low.ColumnDefinitions.Add(") == 5, "stores card: label, figure, gap, label, figure");
+        Check(Count(block, "new GridLength(ValueColumn)") == 2, "stores card: both figures sit in the same fixed-width column");
+        Check(block.Contains("for (int i = 0; i < StoreCard.RowCount(s); i++)"),
+              "stores card: one loop lays out both sides, so they always have the same rows");
+        Check(Count(block, "Grid.SetRow(") >= 4, "stores card: every cell is placed on a shared row index");
+        Check(!block.Contains("UniformGrid"), "stores card: the two-column uniform grid that drifted is gone");
+
+        Check(views.Contains("private const double ValueColumn = 132;"), "stores card: the figure column has a fixed width");
+        var label = MethodBody(views, "static TextBlock CardLabel(string text)");
+        var value = MethodBody(views, "static TextBlock CardValue(StoreCard.Row row, Brush brush)");
+        Check(label != null && label.Contains("TextWrapping.NoWrap") && label.Contains("CharacterEllipsis"),
+              "stores card: a long label is trimmed, it never wraps into the row under it");
+        Check(value != null && value.Contains("TextWrapping.NoWrap") && value.Contains("TextAlignment.Right"),
+              "stores card: a figure never wraps and is right-aligned against its label");
+
+        var brush = MethodBody(views, "static Brush BrushFor(string level)");
+        Check(brush != null && brush.Contains("Ui.BrBad") && brush.Contains("Ui.BrMute") && brush.Contains("Ui.BrTxt"),
+              "stores card: every row colour comes from the theme, so both themes are drawn");
+        Check(!block.Contains("Brushes.") && !block.Contains("Color.FromRgb"),
+              "stores card: no colour is hard-coded in the card");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -702,6 +778,8 @@ class T
         IntroReparentTests();
         BannerTests();
         ScriptTests();
+        StoreCardTests();
+        StoreCardLayoutTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

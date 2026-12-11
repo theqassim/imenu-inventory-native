@@ -328,26 +328,45 @@ namespace IMenu.Inventory.App
             var shiftCard = Ui.Card(shiftStack);
             root.Children.Add(shiftCard);
 
-            // stores + alerts
-            var low = new UniformGrid { Columns = 2, Margin = new Thickness(0, 12, 0, 0) };
-            var stores = new StackPanel();
-            stores.Children.Add(Ui.T("المخازن", 14, Ui.BrTxt, true));
-            stores.Children.Add(Line("قيمة مخزن المصنع", InvMath.Money(s, d.FactoryValue)));
-            stores.Children.Add(Line("قيمة مخزن المطعم", InvMath.Money(s, d.RestaurantValue)));
-            var sc = Ui.Card(stores); sc.Margin = new Thickness(0, 0, 12, 0);
-            low.Children.Add(sc);
-            var alerts = new StackPanel();
-            alerts.Children.Add(Ui.T("تنبيهات", 14, Ui.BrTxt, true));
-            if (d.Low.Count == 0 && d.NoRecipe.Count == 0)
-                alerts.Children.Add(Ui.T("مفيش تنبيهات النهاردة", 13, Ui.BrMute));
-            foreach (var l in d.Low.Take(6))
-                alerts.Children.Add(Line(l.Name + " في " + (l.Store == StoreKind.Factory ? "المصنع" : "المطعم"),
-                    InvMath.FmtQty(s, InvMath.Material(s, l.MaterialId), l.Balance), Ui.BrWarn));
-            if (d.NoRecipe.Count > 0)
-                alerts.Children.Add(Line(d.NoRecipe.Count + " منتج من غير وصفة", "مش بيسحب خامات", Ui.BrBad));
-            var ac = Ui.Card(alerts);
-            low.Children.Add(ac);
-            root.Children.Add(low);
+            // stores + alerts: one grid, so the two halves share their rows. Two stacks side by side
+            // drifted apart as soon as one row grew, and the figures never sat on a shared line. Every
+            // row is one line (no wrapping, ellipsis instead), both sides have the same number of rows,
+            // and each value sits in a fixed-width column so a longer number cannot push its label.
+            var low = new Grid();
+            low.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            low.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ValueColumn) });
+            low.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+            low.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            low.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(ValueColumn) });
+            var storeRows = StoreCard.StoreLines(s);
+            var alertRows = StoreCard.AlertLines(s);
+            var heads = new[] { Ui.T("المخازن", 14, Ui.BrTxt, true), Ui.T("تنبيهات", 14, Ui.BrTxt, true) };
+            for (int h = 0; h < 2; h++)
+            {
+                heads[h].Margin = new Thickness(0, 0, 0, 2);
+                Grid.SetColumn(heads[h], h == 0 ? 0 : 3);
+                low.Children.Add(heads[h]);
+            }
+            low.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (int i = 0; i < StoreCard.RowCount(s); i++)
+            {
+                low.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                if (i < storeRows.Count)
+                {
+                    var lb = CardLabel(storeRows[i].Label); Grid.SetRow(lb, i + 1); Grid.SetColumn(lb, 0); low.Children.Add(lb);
+                    var v = CardValue(storeRows[i], Ui.BrTxt); Grid.SetRow(v, i + 1); Grid.SetColumn(v, 1); low.Children.Add(v);
+                }
+                if (i < alertRows.Count)
+                {
+                    var lb = CardLabel(alertRows[i].Label); Grid.SetRow(lb, i + 1); Grid.SetColumn(lb, 3); low.Children.Add(lb);
+                    if (alertRows[i].Value.Length > 0)
+                    {
+                        var v = CardValue(alertRows[i], BrushFor(alertRows[i].Level));
+                        Grid.SetRow(v, i + 1); Grid.SetColumn(v, 4); low.Children.Add(v);
+                    }
+                }
+            }
+            root.Children.Add(Ui.Card(low));
 
             var quick = V.Bar(
                 Icons.With("cart", "تحديث من الكاشير", false, (a, b) => { Entry.PullFromCashier(_win); _win.Refresh(); }),
@@ -359,17 +378,44 @@ namespace IMenu.Inventory.App
             return root;
         }
 
-        private UIElement Line(string label, string value, Brush color = null)
+        /// <summary>Width of a figure column: wide enough for a real number, fixed so it never moves a label.</summary>
+        private const double ValueColumn = 132;
+
+        private static Brush BrushFor(string level)
         {
-            var g = new Grid { Margin = new Thickness(0, 6, 0, 0) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.Children.Add(Ui.T(label, 13, Ui.BrDim));
-            var v = Ui.Num(value, 13, color ?? Ui.BrTxt, true);
-            Grid.SetColumn(v, 1);
-            g.Children.Add(v);
-            return g;
+            switch (level)
+            {
+                case "warn": return Ui.BrWarn;
+                case "bad": return Ui.BrBad;
+                case "mute": return Ui.BrMute;
+                default: return Ui.BrTxt;
+            }
         }
+
+        /// <summary>One line, never wrapped: a long name ends in an ellipsis instead of pushing the row.</summary>
+        private static TextBlock CardLabel(string text)
+        {
+            var t = Ui.T(text, 13, Ui.BrDim);
+            t.TextWrapping = TextWrapping.NoWrap;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.Margin = new Thickness(0, 7, 0, 0);
+            return t;
+        }
+
+        /// <summary>The figure for one row: the number font for a quantity or an amount, right-aligned in
+        /// its fixed column so it sits against its label and lines up with the figures above and below.</summary>
+        private static TextBlock CardValue(StoreCard.Row row, Brush brush)
+        {
+            var t = row.IsQuantity ? Ui.Num(row.Value, 13, brush, true) : Ui.T(row.Value, 13, brush);
+            t.TextWrapping = TextWrapping.NoWrap;
+            t.TextTrimming = TextTrimming.CharacterEllipsis;
+            t.TextAlignment = TextAlignment.Right;
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.Margin = new Thickness(0, 7, 0, 0);
+            return t;
+        }
+
     }
 
     public class DailyCountView
