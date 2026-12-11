@@ -112,7 +112,7 @@ namespace IMenu.Inventory.Core
             return sb.ToString();
         }
 
-        /// <summary>"25 كجم + 222 جرام", the same wording the rest of the app prints.</summary>
+        /// <summary>"25 كجم و222 جرام", the same wording the rest of the app prints.</summary>
         public static string Format(double value, Unit u)
         {
             var n = InvMath.Round(value);
@@ -123,7 +123,7 @@ namespace IMenu.Inventory.Core
             {
                 double big, sub;
                 Split(n, u, out big, out sub);
-                if (big > 0 && sub > 0) return sign + big.ToString("0") + " " + u.Name + " + " + sub.ToString("0") + " " + u.SubName;
+                if (big > 0 && sub > 0) return sign + big.ToString("0") + " " + u.Name + " و" + sub.ToString("0") + " " + u.SubName;
                 if (big > 0) return sign + big.ToString("0") + " " + u.Name;
                 if (sub > 0) return sign + sub.ToString("0") + " " + u.SubName;
                 return "0 " + u.Name;

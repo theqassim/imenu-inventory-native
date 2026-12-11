@@ -35,7 +35,7 @@ class T
         Check(big == 25 && sub == 222, "qty: splits back to 25 + 222");
         Qty.Split(3.5, kg, out big, out sub);
         Check(big == 3 && sub == 500, "qty: splits 3.5 كجم into 3 + 500");
-        Check(Qty.Format(25.222, kg) == "25 كجم + 222 جرام", "qty: wording matches the rest of the app");
+        Check(Qty.Format(25.222, kg) == "25 كجم و222 جرام", "qty: wording matches the rest of the app");
         Check(Qty.Format(3, kg) == "3 كجم", "qty: whole big part only");
         Check(Qty.Format(0.222, kg) == "222 جرام", "qty: grams only");
     }
@@ -812,7 +812,7 @@ class T
               "piece guard: a unit that has a smaller unit still takes 6 + 750");
         Check(Qty.Format(11.5, piece) == "12 قطعة", "piece guard: a stored fraction prints whole, 11.5 as 12");
         Check(Qty.Format(0.5, chicken) == "1 فرخة", "piece guard: half a chicken prints 1, never 0");
-        Check(Qty.Format(6.75, kg) == "6 كجم + 750 جرام", "piece guard: كجم keeps its two parts");
+        Check(Qty.Format(6.75, kg) == "6 كجم و750 جرام", "piece guard: كجم keeps its two parts");
         double big, sub;
         Qty.Split(11.5, piece, out big, out sub);
         Check(Math.Abs(big - 12) < 1e-9 && sub == 0, "piece guard: the field loads a stored fraction as a whole number");
@@ -1133,9 +1133,9 @@ class T
     {
         var kg = new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000 };
         var bundle = new Unit { Id = "u_rb", Name = "ربطة", SubPer = 0 };
-        Check(Qty.Format(21.5, kg) == "21 كجم + 500 جرام", "sheet: 21.5 كجم prints 21 كجم + 500 جرام");
-        Check(Qty.Format(19.3, kg) == "19 كجم + 300 جرام", "sheet: المتوقع 19.3 prints 19 كجم + 300 جرام");
-        Check(Qty.Format(-7.85, kg) == "-7 كجم + 850 جرام", "sheet: منصرف 7.85 prints -7 كجم + 850 جرام");
+        Check(Qty.Format(21.5, kg) == "21 كجم و500 جرام", "sheet: 21.5 كجم prints 21 كجم + 500 جرام");
+        Check(Qty.Format(19.3, kg) == "19 كجم و300 جرام", "sheet: المتوقع 19.3 prints 19 كجم + 300 جرام");
+        Check(Qty.Format(-7.85, kg) == "-7 كجم و850 جرام", "sheet: منصرف 7.85 prints -7 كجم + 850 جرام");
         Check(Qty.Format(11.5, bundle) == "12 ربطة", "sheet: a fraction on a bundle prints whole");
         Check(Qty.Format(0, kg) == "0 كجم", "sheet: zero still names its unit");
 
@@ -1161,6 +1161,12 @@ class T
               "sheet: a negative quantity pins its minus to its digits, so it cannot print as 7- كجم");
         Check(Qty.FormatRtl(21.5, kg).Replace("\u202A", "").Replace("\u202C", "") == Qty.Format(21.5, kg),
               "sheet: the protected form is the same words, only marked");
+        Check(!Qty.Format(-7.85, kg).Contains("+") && Qty.Format(-7.85, kg).StartsWith("-"),
+              "sheet: one minus in front of the whole quantity, and no plus anywhere in it");
+        Check(!Qty.Format(6.75, kg).Contains("+") && Qty.Format(6.75, kg).Contains("\u0648"),
+              "sheet: the two parts are joined with و, the way he writes it himself");
+        Check(!Qty.FormatRtl(-7.85, kg).Replace("\u202A", "").Replace("\u202C", "").Contains("+"),
+              "sheet: the marked form carries no plus either");
         Check(box.Contains("public bool Compact") && box.Contains("_big.Width = _compact ? 42 : 64;"),
               "sheet: the compact field is the same field, only narrower");
         Check(printing.Contains("Qty.FormatRtl(l.Expected, u)") && printing.Contains("Qty.FormatRtl(actual.Value, u)"),

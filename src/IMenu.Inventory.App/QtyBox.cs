@@ -18,7 +18,7 @@ namespace IMenu.Inventory.App
         private readonly TextBox _small = F.Input("", true);
         private readonly TextBlock _bigUnit = Ui.T("", 12, Ui.BrDim, true);
         private readonly TextBlock _smallUnit = Ui.T("", 12, Ui.BrDim, true);
-        private readonly TextBlock _plus = Ui.T("+", 13, Ui.BrMute);
+        private readonly TextBlock _plus = Ui.T("و", 13, Ui.BrMute);
         private readonly TextBlock _note = Ui.T("", 11, Ui.BrAcc);
         private Unit _unit;
         private bool _quiet;

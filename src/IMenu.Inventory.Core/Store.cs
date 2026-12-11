@@ -324,7 +324,7 @@ namespace IMenu.Inventory.Core
                 var whole = (int)Math.Floor(n + 1e-9);
                 var sub = (int)Math.Round((n - whole) * u.SubPer);
                 if (sub == (int)u.SubPer) { whole += 1; sub = 0; }
-                if (whole > 0 && sub > 0) return sign + whole + " " + u.Name + " + " + sub + " " + u.SubName;
+                if (whole > 0 && sub > 0) return sign + whole + " " + u.Name + " و" + sub + " " + u.SubName;
                 if (whole > 0) return sign + whole + " " + u.Name;
                 if (sub > 0) return sign + sub + " " + u.SubName;
                 return "0 " + u.Name;
