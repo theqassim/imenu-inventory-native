@@ -17,9 +17,26 @@ namespace IMenu.Inventory.App
         /// <summary>Table header: the mockup's 13px label row over a single hairline.</summary>
         public static Grid Rows(params string[] headers)
         {
+            return Rows(null, headers);
+        }
+
+        /// <summary>
+        /// The same header row with real column widths: a zero takes the rest of the width, a positive
+        /// number is that many pixels. A table of eight equal columns cuts the wide cells - the compound
+        /// quantity and the two-field الفعلي need their own room - so the screens that carry numbers
+        /// pass their widths here instead of taking an equal share each.
+        /// </summary>
+        public static Grid Rows(double[] widths, params string[] headers)
+        {
             var g = new Grid();
-            foreach (var h in headers)
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int c = 0; c < headers.Length; c++)
+            {
+                var w = widths != null && c < widths.Length ? widths[c] : 0;
+                g.ColumnDefinitions.Add(w > 0
+                    ? new ColumnDefinition { Width = new GridLength(w), MinWidth = w }
+                    : new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = MinStar });
+            }
+            g.MinWidth = TotalWidth(widths, headers.Length);
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             for (int i = 0; i < headers.Length; i++)
             {
@@ -33,6 +50,32 @@ namespace IMenu.Inventory.App
                 g.Children.Add(host);
             }
             return g;
+        }
+
+        /// <summary>The narrowest a flexible column may get before the table scrolls instead of cutting.</summary>
+        private const double MinStar = 232;
+
+        private static double TotalWidth(double[] widths, int count)
+        {
+            var total = MinStar;
+            if (widths != null) for (int c = 0; c < count && c < widths.Length; c++) if (widths[c] > 0) total += widths[c];
+            return total;
+        }
+
+        /// <summary>
+        /// Holds a table that may be wider than the window: at his size nothing scrolls, and in a narrow
+        /// window the table scrolls sideways rather than losing the right-hand end of a cell.
+        /// </summary>
+        public static UIElement Scroll(Grid table)
+        {
+            return new ScrollViewer
+            {
+                Content = table,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Focusable = false,
+                Padding = new Thickness(0)
+            };
         }
 
         public static void AddRow(Grid grid, int index, params UIElement[] cells)
@@ -68,6 +111,17 @@ namespace IMenu.Inventory.App
             return t;
         }
 
+        /// <summary>
+        /// The same cell at 13px, for the count sheet: eight columns of compound quantities (21 كجم و500
+        /// جرام) do not fit at 14, and a wrapped quantity reads worse than a slightly smaller one. It
+        /// still wraps rather than cutting if a window is narrower than the table's own minimum.
+        /// </summary>
+        public static TextBlock CellS(string text, Brush brush = null, bool num = false, bool bold = false)
+        {
+            var t = num ? Ui.Num(text, 13, brush, bold) : Ui.T(text, 13, brush, bold);
+            t.HorizontalAlignment = HorizontalAlignment.Stretch;
+            return t;
+        }
         /// <summary>Row of action buttons above a table.</summary>
         public static WrapPanel Bar(params UIElement[] items)
         {
@@ -430,6 +484,12 @@ namespace IMenu.Inventory.App
         private static readonly Dictionary<string, string> _typed = new Dictionary<string, string>();
         /// <summary>The box on the counting table; kept outside the rebuild like the rest of the screen state.</summary>
         private static string _q = "";
+        /// <summary>
+        /// The sheet's columns. The name takes the rest; every number column is as wide as the words it
+        /// prints (21 كجم و500 جرام), and الفعلي gets the compact field plus its unit word, so جرام is
+        /// never the thing that falls off the edge.
+        /// </summary>
+        private static readonly double[] CountCols = { 0, 126, 126, 134, 78, 126, 186, 70 };
         private readonly TextBlock _notice = Ui.T("", 12, Ui.BrBad);
 
         public DailyCountView(MainWindow win) { _win = win; }
@@ -486,7 +546,7 @@ namespace IMenu.Inventory.App
                     host.Children.Add(Ui.T("مفيش خامة بالاسم ده — جرّب جزء من الاسم أو اسم الوحدة", 13, Ui.BrMute));
                     return;
                 }
-                var grid = V.Rows("الخامة", "افتتاحي", "وارد", "منصرف", "هالك", "المتوقع", "الفعلي", "الفرق");
+                var grid = V.Rows(CountCols, "الخامة", "افتتاحي", "وارد", "منصرف", "هالك", "المتوقع", "الفعلي", "الفرق");
                 int i = 1;
                 foreach (var l in hits)
                 {
@@ -518,17 +578,17 @@ namespace IMenu.Inventory.App
                     };
                     box.Changed += (a, b) => sync();
                     V.AddRow(grid, i++,
-                        V.Cell(l.Name, null, false, true),
-                        V.Cell(Qty.FormatRtl(l.Opening, u), null, false),
-                        V.Cell(l.Ins != 0 ? Qty.FormatRtl(l.Ins, u) : "—", Ui.BrAcc, false),
-                        V.Cell(l.Outs != 0 ? Qty.FormatRtl(-l.Outs, u) : "—", l.Outs < 0 ? Ui.BrAcc : Ui.BrBad, false),
-                        V.Cell(l.Waste != 0 ? Qty.FormatRtl(-l.Waste, u) : "—", Ui.BrWarn, false),
-                        V.Cell(Qty.FormatRtl(l.Expected, u), null, false, true),
+                        V.CellS(l.Name, null, false, true),
+                        V.CellS(Qty.FormatRtl(l.Opening, u), null, false),
+                        V.CellS(l.Ins != 0 ? Qty.FormatRtl(l.Ins, u) : "—", Ui.BrAcc, false),
+                        V.CellS(l.Outs != 0 ? Qty.FormatRtl(-l.Outs, u) : "—", l.Outs < 0 ? Ui.BrAcc : Ui.BrBad, false),
+                        V.CellS(l.Waste != 0 ? Qty.FormatRtl(-l.Waste, u) : "—", Ui.BrWarn, false),
+                        V.CellS(Qty.FormatRtl(l.Expected, u), null, false, true),
                         box,
                         diffCell);
                     sync();
                 }
-                host.Children.Add(grid);
+                host.Children.Add(V.Scroll(grid));
             };
             var search = V.Search("ابحث باسم الخامة أو الوحدة", _q);
             search.Changed += (a, b) => { _q = search.Text; render(); };
@@ -1109,14 +1169,25 @@ namespace IMenu.Inventory.App
         }
 
         // ------------------------------------------------------------------ table
-        private static readonly double[] Cols = { 0, 250, 210, 150, 230, 44 };
+        /// <summary>
+        /// The row's columns: the name takes the rest, and the four numeric columns are as wide as what
+        /// they print. They used to be 250/210/150/230, which left the name about 186px at his window
+        /// and cut "سيج شاورما لحم" in half.
+        /// </summary>
+        private static readonly double[] Cols = { 0, 220, 190, 140, 210, 44 };
+
+        /// <summary>The name column's floor: below this the name is cut, so the row scrolls instead.</summary>
+        private const double NameFloor = 240;
 
         private static Grid Shell()
         {
             var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = NameFloor });
             for (int i = 1; i < Cols.Length; i++)
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Cols[i]) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Cols[i]), MinWidth = Cols[i] });
+            var total = NameFloor;
+            for (int i = 1; i < Cols.Length; i++) total += Cols[i];
+            g.MinWidth = total;
             return g;
         }
 
@@ -1159,7 +1230,8 @@ namespace IMenu.Inventory.App
             var rest = InvMath.Balance(s, m.Id, StoreKind.Restaurant);
             var fact = InvMath.Balance(s, m.Id, StoreKind.Factory);
             var g = Shell();
-            g.Height = 60;
+            // a fixed 60 cut a long name at the cell edge: the row grows instead, and the name wraps
+            g.MinHeight = 60;
             g.Margin = new Thickness(8, 0, 8, 0);
 
             // name + section, with the pulsing dot the mockup puts on an alert row
@@ -1170,8 +1242,15 @@ namespace IMenu.Inventory.App
                 nameRow.Children.Add(dot);
             }
             var nameText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            nameText.Children.Add(Ui.T(m.Name, 18, state == "low" ? Ui.Role("alert row name") : Ui.Role("table cell"), true));
-            nameText.Children.Add(Ui.T(string.IsNullOrWhiteSpace(m.Section) ? (m.IsOperating ? "تشغيلية" : "أساسية") : m.Section, 13, Ui.BrMute));
+            var nameLine = Ui.T(m.Name, 18, state == "low" ? Ui.Role("alert row name") : Ui.Role("table cell"), true);
+            // the whole name, on two lines if it needs them: never an ellipsis, never a cut word
+            nameLine.TextWrapping = TextWrapping.Wrap;
+            nameLine.TextTrimming = TextTrimming.None;
+            nameText.Children.Add(nameLine);
+            var sectionLine = Ui.T(string.IsNullOrWhiteSpace(m.Section) ? (m.IsOperating ? "تشغيلية" : "أساسية") : m.Section, 13, Ui.BrMute);
+            sectionLine.TextWrapping = TextWrapping.Wrap;
+            sectionLine.TextTrimming = TextTrimming.None;
+            nameText.Children.Add(sectionLine);
             nameRow.Children.Add(nameText);
             Grid.SetColumn(nameRow, 0);
             g.Children.Add(nameRow);
@@ -1289,8 +1368,10 @@ namespace IMenu.Inventory.App
                     pair(sign + whole, u.Name);
                     if (sub > 0)
                     {
-                        var gap = new Border { Width = 12 };
-                        row.Children.Add(gap);
+                        // the connector he set for every quantity in the app: 6 كجم و750 جرام, not a bare gap
+                        var and = Ui.T("و", 13, Ui.BrMute);
+                        and.Margin = new Thickness(6, 0, 6, 0);
+                        row.Children.Add(and);
                         pair(sub.ToString(), u.SubName);
                     }
                 }

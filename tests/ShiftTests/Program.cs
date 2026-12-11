@@ -1276,7 +1276,7 @@ class T
         var box = SourceFile("src", "IMenu.Inventory.App", "QtyBox.cs");
         Check(views != null && printing != null && box != null, "sheet: the screen, the printer and the field are readable");
         if (views == null || printing == null || box == null) return;
-        var grid = Slice(views, "var grid = V.Rows(\"الخامة\", \"افتتاحي\"", "host.Children.Add(grid);");
+        var grid = Slice(views, "var grid = V.Rows(CountCols, \"الخامة\", \"افتتاحي\"", "host.Children.Add(V.Scroll(grid));");
         Check(grid != null && grid.Contains("var box = new QtyBox { Compact = true };") && grid.Contains("box.SetUnit(u);"),
               "sheet: الفعلي is the approved quantity field, in its compact size");
         Check(grid != null && grid.Contains("Qty.FormatRtl(l.Opening, u)") && grid.Contains("Qty.FormatRtl(l.Expected, u)")
