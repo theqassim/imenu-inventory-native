@@ -105,6 +105,27 @@ namespace IMenu.Inventory.Core
             return result;
         }
 
+        /// <summary>
+        /// Makes the day's two maps agree. A day written by an older build, or by a build that filled
+        /// one map and not the other, leaves الفعلي empty on a row whose numbers are right there in
+        /// PhoneRows - which is exactly the screen that shows the phone's count in المتوقع and an empty
+        /// field beside it. Every row the phone counted gets its number back. Returns how many it fixed.
+        /// </summary>
+        public static int Repair(InventoryState s, ReceivedDay day)
+        {
+            if (day == null || day.PhoneRows == null || day.PhoneRows.Count == 0) return 0;
+            if (day.Actuals == null) day.Actuals = new Dictionary<string, double>();
+            var fixedCount = 0;
+            foreach (var kv in day.PhoneRows)
+            {
+                if (kv.Value == null || string.IsNullOrEmpty(kv.Key)) continue;
+                if (day.Actuals.ContainsKey(kv.Key)) continue;
+                day.Actuals[kv.Key] = InvMath.Round(kv.Value.Counted);
+                fixedCount++;
+            }
+            return fixedCount;
+        }
+
         /// <summary>What a match compares: the search's own folding, trimmed.</summary>
         public static string Key(string name) { return InvMath.FoldText(name ?? "").Trim(); }
 

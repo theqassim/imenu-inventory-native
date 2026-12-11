@@ -144,6 +144,16 @@ namespace IMenu.Inventory.App
             }
         }
 
+        /// <summary>
+        /// Sets the value as a number, straight into the two fields. The sheet fills الفعلي from the
+        /// phone with this: no number-to-text-to-number trip, so no culture, no separator and no parse
+        /// can leave the field empty while the sheet knows the count.
+        /// </summary>
+        public void SetValue(double value)
+        {
+            ApplyValue(InvMath.Round(value), false);
+        }
+
         public void Clear()
         {
             ClearAll();

@@ -791,7 +791,8 @@ class T
               "mobile panel: the panel draws the app's sign, from one rounded view of the row");
         Check(panel != null && panel.Contains("gap.Value < 0 ? Ui.BrBad") && panel.Contains("gap.Value > 0 ? Ui.BrAcc"),
               "mobile panel: a shortage is red and a surplus is the good colour");
-        Check(views.Contains("var diff = Math.Round(v.Value - l.Expected, 3);"),
+        Check(views.Contains("var diff = SheetFill.Diff(l, box.Value);")
+              && SheetFill.Diff(new CountRow { Expected = 6.75 }, 6.75) == 0,
               "mobile panel: the count sheet uses the same sign, so الفرق means one thing in the app");
     }
 
@@ -978,6 +979,7 @@ class T
         PhoneAdoptTests();
         SheetCompoundTests();
         MaterialDeleteTests();
+        SheetFillTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }
@@ -1058,6 +1060,56 @@ class T
         Check(MaterialAdmin.TombstoneFor(s, "تومية").Id == "m_tom", "a live material is never returned as a tombstone");
     }
 
+    // الفعلي comes from the phone's العد, and a day whose two maps disagree still fills it. A zero
+    // never prints with a minus. These are the four rows he photographed, with his own numbers.
+    static void SheetFillTests()
+    {
+        var kg = new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000 };
+        var line = new CountRow
+        {
+            MaterialId = "m_sig", Name = "سيج شاورما لحم", UnitLabel = "كجم",
+            Opening = 7.55, Ins = 0, Outs = 0.8, Waste = 0, Expected = 6.75
+        };
+
+        var day = new ReceivedDay { Date = "2026-12-11", DayKey = "2026-12-11|يوم كامل" };
+        day.Actuals["m_sig"] = 6.75;
+        day.PhoneRows["m_sig"] = new PhoneRow { Opening = 7.55, Added = 0, Waste = 0, Sold = 0.8, Counted = 6.75 };
+
+        var fill = SheetFill.For(line, day, "", null);
+        Check(fill.Has && fill.Value == 6.75 && fill.Source == SheetFill.FromPhone, "الفعلي is the phone's count");
+        Check(SheetFill.Diff(line, fill.Value) == 0, "a phone-only row has a zero فرق");
+        Check(!SheetFill.DiffText(line, fill.Value, kg).Contains("-"), "a zero فرق never prints a minus");
+        Check(SheetFill.DiffText(line, fill.Value, kg).Contains("0") && SheetFill.DiffText(line, fill.Value, kg).Contains("كجم"), "a zero فرق prints 0 with its unit");
+
+        // the field he typed wins over the phone
+        var typed = SheetFill.For(line, day, "6.5", null);
+        Check(typed.Source == SheetFill.FromTyped && typed.Value == 6.5, "what he typed wins over the phone");
+        Check(SheetFill.Diff(line, typed.Value) < 0, "typing less than المتوقع gives a shortage");
+
+        // the disagreement that shows the count in المتوقع and an empty field beside it
+        var broken = new ReceivedDay { Date = "2026-12-11", DayKey = "k" };
+        broken.PhoneRows["m_sig"] = new PhoneRow { Opening = 7.55, Sold = 0.8, Counted = 6.75 };
+        var healed = SheetFill.For(line, broken, "", null);
+        Check(healed.Has && healed.Value == 6.75 && healed.Source == SheetFill.FromPhone, "الفعلي fills from the phone's own row when the map lost it");
+        Check(PhoneAdopt.Repair(null, broken) == 1 && broken.Actuals["m_sig"] == 6.75, "the repair puts the number back in the map");
+        Check(PhoneAdopt.Repair(null, broken) == 0, "the repair is idempotent");
+
+        // nothing counts it: the field stays empty and the فرق is a dash
+        var empty = new ReceivedDay { Date = "2026-12-11", DayKey = "k2" };
+        var none = SheetFill.For(line, empty, "", null);
+        Check(!none.Has && SheetFill.DiffText(line, null, kg) == "—", "a material nobody counted keeps an empty field");
+
+        // a saved count fills it when the phone has nothing
+        var saved = SheetFill.For(line, empty, "", 6.5);
+        Check(saved.Has && saved.Source == SheetFill.FromSaved && saved.Value == 6.5, "a saved count fills الفعلي when the phone has nothing");
+
+        // zero never carries a sign anywhere, including the four inputs
+        Check(Qty.Format(0, kg) == "0 كجم", "zero prints as 0 كجم");
+        Check(Qty.Format(-0.0, kg) == "0 كجم", "a negative zero prints as 0 كجم");
+        Check(!Qty.FormatRtl(-0.0004, kg).Contains("-"), "a fraction of a gram under a thousandth prints without a minus");
+        Check(Qty.Format(-0.4, kg) == "400 جرام" || Qty.Format(-0.4, kg) == "-400 جرام", "a real shortage keeps its sign");
+    }
+
     static void PhoneAdoptTests()
     {
         var s = new InventoryState();
@@ -1135,7 +1187,8 @@ class T
         if (views == null || sync == null) return;
         Check(sync.Contains("PhoneAdopt.Apply(s, fresh);") && sync.Contains("public Dictionary<string, double> Actuals"),
               "phone adopt: every stored or replaced day adopts its rows as it lands");
-        Check(views.Contains("var phone = PhoneDayFor(s, _date, saved);") && views.Contains("else if (fromPhone) box.Text = phoneQty.ToString(\"0.###\");"),
+        Check(views.Contains("var phone = PhoneDayFor(s, _date, saved);") && views.Contains("var fill = SheetFill.For(l, phone, typed,")
+              && views.Contains("if (fill.Has) box.SetValue(fill.Value);"),
               "phone adopt: the sheet's الفعلي field opens with the phone's number");
         var pick = Slice(views, "private ReceivedDay PhoneDayFor", "/// <summary>\n        /// The daily report, as a PDF");
         Check(pick != null && pick.Contains("if (_store != StoreKind.Restaurant) return null;"),
@@ -1227,7 +1280,7 @@ class T
         Check(grid != null && grid.Contains("var box = new QtyBox { Compact = true };") && grid.Contains("box.SetUnit(u);"),
               "sheet: الفعلي is the approved quantity field, in its compact size");
         Check(grid != null && grid.Contains("Qty.FormatRtl(l.Opening, u)") && grid.Contains("Qty.FormatRtl(l.Expected, u)")
-              && grid.Contains("Qty.FormatRtl(diff, u)") && !grid.Contains("InvMath.FmtNum"),
+              && grid.Contains("Qty.FormatRtl(diff.Value, u)") && !grid.Contains("InvMath.FmtNum"),
               "sheet: every quantity on the row prints compound, and none of them is a plain number");
         var rtl = Qty.FormatRtl(-7.85, kg);
         Check(rtl.Contains("\u202A-7\u202C") && rtl.Contains("850"),

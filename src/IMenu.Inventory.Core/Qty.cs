@@ -116,6 +116,8 @@ namespace IMenu.Inventory.Core
         public static string Format(double value, Unit u)
         {
             var n = InvMath.Round(value);
+            // a zero is a zero: a fraction of a gram left over from a subtraction must not print as "-0"
+            if (Math.Abs(n) < 0.0005) n = 0;
             if (u == null) return n.ToString("0.###");
             var sign = n < 0 ? "-" : "";
             n = Math.Abs(n);

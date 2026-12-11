@@ -497,22 +497,22 @@ namespace IMenu.Inventory.App
                     var box = new QtyBox { Compact = true };
                     box.SetUnit(u);
                     var prior = saved?.Lines.FirstOrDefault(x => x.MaterialId == l.MaterialId);
-                    double phoneQty = 0;
-                    var fromPhone = phone != null && phone.Actuals != null && phone.Actuals.TryGetValue(l.MaterialId, out phoneQty);
                     string typed;
-                    if (_typed.TryGetValue(l.MaterialId, out typed) && typed.Trim().Length > 0) box.Text = typed;
-                    else if (fromPhone) box.Text = phoneQty.ToString("0.###");
-                    else if (prior != null && prior.Actual.HasValue) box.Text = prior.Actual.Value.ToString("0.###");
+                    _typed.TryGetValue(l.MaterialId, out typed);
+                    // one place decides what الفعلي holds: what he typed, else the phone's العد, else the
+                    // number of a saved count. It reads the phone's own row too, so a day whose two maps
+                    // disagree can never show the count in المتوقع and an empty field beside it.
+                    var fill = SheetFill.For(l, phone, typed, prior != null && prior.Actual.HasValue ? prior.Actual : (double?)null);
+                    if (fill.Has) box.SetValue(fill.Value);
                     var diffCell = V.Cell("—", Ui.BrMute, false);
                     Action sync = () =>
                     {
                         _typed[l.MaterialId] = box.Text;
-                        var v = box.Value;
-                        if (v.HasValue)
+                        var diff = SheetFill.Diff(l, box.Value);
+                        if (diff.HasValue)
                         {
-                            var diff = Math.Round(v.Value - l.Expected, 3);
-                            diffCell.Text = Qty.FormatRtl(diff, u);
-                            diffCell.Foreground = diff < 0 ? Ui.BrBad : diff > 0 ? Ui.BrAcc : Ui.BrMute;
+                            diffCell.Text = Qty.FormatRtl(diff.Value, u);
+                            diffCell.Foreground = diff.Value < 0 ? Ui.BrBad : diff.Value > 0 ? Ui.BrAcc : Ui.BrMute;
                         }
                         else { diffCell.Text = "—"; diffCell.Foreground = Ui.BrMute; }
                     };
@@ -621,6 +621,11 @@ namespace IMenu.Inventory.App
                 var r = PhoneAdopt.Apply(s, day);
                 if (r.Created > 0 || r.Reactivated > 0) AppState.Save();
             }
+            else if (PhoneAdopt.Repair(s, day) > 0)
+            {
+                // rows the phone counted but the map lost: الفعلي fills from them again, and the file heals
+                AppState.Save();
+            }
             if (saved != null && saved.SavedAt >= day.ReceivedAt) return null;
             return day;
         }
@@ -660,7 +665,7 @@ namespace IMenu.Inventory.App
             foreach (var kv in _typed)
             {
                 double v;
-                if (double.TryParse(kv.Value, out v)) actuals[kv.Key] = v;
+                if (Qty.TryNum(kv.Value, out v)) actuals[kv.Key] = v;
             }
             if (actuals.Count == 0)
             {
@@ -1887,6 +1892,30 @@ namespace IMenu.Inventory.App
             var syncCard = Ui.Card(sync);
             syncCard.Margin = new Thickness(0, 12, 0, 0);
             root.Children.Add(syncCard);
+
+            // which build is running: the exe he actually started and when it was written. Without this
+            // a screen that behaves like an older build cannot be told apart from a bug in the new one.
+            var build = new StackPanel();
+            build.Children.Add(Ui.T("نسخة البرنامج", 14, Ui.BrTxt, true));
+            string exePath = "", exeWhen = "؟";
+            try
+            {
+                exePath = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                exeWhen = System.IO.File.GetLastWriteTime(exePath).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch { }
+            var buildLine = Ui.T("ملف التشغيل: " + (exePath.Length == 0 ? "؟" : exePath) + " — اتكتب " + exeWhen, 12, Ui.BrDim);
+            buildLine.TextWrapping = TextWrapping.Wrap;
+            buildLine.FlowDirection = FlowDirection.LeftToRight;
+            build.Children.Add(buildLine);
+            var dataLine = Ui.T("ملف البيانات: " + AppState.DataFile, 12, Ui.BrDim);
+            dataLine.TextWrapping = TextWrapping.Wrap;
+            dataLine.FlowDirection = FlowDirection.LeftToRight;
+            dataLine.Margin = new Thickness(0, 4, 0, 0);
+            build.Children.Add(dataLine);
+            var buildCard = Ui.Card(build);
+            buildCard.Margin = new Thickness(0, 12, 0, 0);
+            root.Children.Add(buildCard);
 
             var danger = new StackPanel();
             danger.Children.Add(Ui.T("منطقة الخطر", 14, Ui.BrBad, true));
