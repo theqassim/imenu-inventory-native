@@ -571,7 +571,9 @@ namespace IMenu.Inventory.App
                 int i = 1;
                 foreach (var row in day.Rows)
                 {
-                    var diff = row.Diff;
+                    // counted - expected, the same sign as every other الفرق in the app: a shortage is
+                    // negative and red. The phone's own Diff is the other way round, so it is not drawn.
+                    var diff = row.Surplus;
                     V.AddRow(grid, i++,
                         V.Cell(row.Name, null, false, true),
                         V.Cell(row.Qty.HasValue ? InvMath.FmtNum(row.Qty.Value) : "—", null, true),

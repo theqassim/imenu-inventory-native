@@ -736,6 +736,63 @@ class T
               "stores card: no colour is hard-coded in the card");
     }
 
+    // A name typed with the definite article has to find the material without it, and the other way
+    // round. "البطاطس" was the one shape that missed before this.
+    static void ArticleSearchTests()
+    {
+        Check(InvMath.SearchHit("بطاطس", "البطاطس"), "search: البطاطس finds بطاطس");
+        Check(InvMath.SearchHit("البطاطس", "بطاطس"), "search: بطاطس still finds البطاطس");
+        Check(InvMath.SearchHit("بطاطس", "البطاط"), "search: a partial word behind the article matches too");
+        Check(InvMath.SearchHit("رز", "الرز"), "search: الرز finds رز");
+        Check(InvMath.SearchHit("ملح", "الملح"), "search: الملح finds ملح");
+        Check(InvMath.SearchHit("سيخ شاورما لحم", "الشاورما اللحم"), "search: every word may carry the article");
+        Check(!InvMath.SearchHit("طماطم", "البطاطس"), "search: dropping the article does not invent a match");
+        Check(!InvMath.SearchHit("بطاطس", "ال"), "search: a bare ال is not a match-everything");
+        Check(!InvMath.SearchHit("بطاطس", "الا"), "search: a two-letter word is never stripped down to one letter");
+
+        var s = FilterState();
+        var hits = MaterialFilter.Apply(s, s.Materials, MaterialFilter.All, "اللحمة");
+        Check(hits.Count == 1 && hits[0].Name.Contains("لحمة"), "search: the materials screen finds لحمة مفرومة when he types اللحمة");
+    }
+
+    // The phone sends its difference as expected minus counted, so its positive number is a shortage.
+    // The panel drew that number with a plus and in the good colour, which read as "still there". Every
+    // other الفرق in the app is counted minus expected, so the panel now draws that one.
+    static void ReceivedDiffTests()
+    {
+        var row = new SyncRow { Name = "سيخ شاورما لحم", Qty = 6.75, Prev = 7.55 };
+        Check(Math.Abs(row.Diff.Value - 0.8) < 1e-9, "mobile panel: the phone's own difference is still (قبل + وارد - هالك) - العدد");
+        Check(Math.Abs(row.Surplus.Value + 0.8) < 1e-9, "mobile panel: his row is a shortage of 0.8, drawn as -0.8");
+        Check(row.Surplus.Value < 0 && row.Diff.Value > 0, "mobile panel: a shortage is negative in the app's sign and positive in the phone's");
+
+        var countedMore = new SyncRow { Qty = 16, Prev = 5, Added = 10 };
+        Check(Math.Abs(countedMore.Surplus.Value - 1) < 1e-9, "mobile panel: counting more than expected is +1, a surplus");
+        Check(Math.Abs(countedMore.Diff.Value + 1) < 1e-9, "mobile panel: and the phone's own number is -1 for the same row");
+
+        var withWaste = new SyncRow { Qty = 8, Prev = 10, Waste = 1 };
+        Check(Math.Abs(withWaste.Surplus.Value + 1) < 1e-9, "mobile panel: waste lowers the expectation, so 8 counted against 10 less 1 is a shortage of 1");
+
+        var notCounted = new SyncRow { Prev = 10 };
+        Check(notCounted.Surplus == null && notCounted.Diff == null, "mobile panel: a row with no count has no difference at all");
+
+        var rows = new[]
+        {
+            new SyncRow { Qty = 3, Prev = 4 }, new SyncRow { Qty = 9.5, Prev = 7 }, new SyncRow { Qty = 0, Prev = 2.25, Added = 1, Waste = 0.5 }
+        };
+        Check(rows.All(r => Math.Abs(r.Diff.Value + r.Surplus.Value) < 1e-9), "mobile panel: the two signs are exactly opposite on every row");
+
+        var views = SourceFile("src", "IMenu.Inventory.App", "Views.cs");
+        Check(views != null, "mobile panel: the screen's source is readable");
+        if (views == null) return;
+        var panel = Slice(views, "foreach (var row in day.Rows)", "stack.Children.Add(grid);");
+        Check(panel != null && panel.Contains("var diff = row.Surplus;") && !panel.Contains("row.Diff"),
+              "mobile panel: the panel draws the app's sign, not the phone's");
+        Check(panel != null && panel.Contains("diff.Value < 0 ? Ui.BrBad") && panel.Contains("diff.Value > 0 ? Ui.BrAcc"),
+              "mobile panel: a shortage is red and a surplus is the good colour");
+        Check(views.Contains("var diff = Math.Round(v - l.Expected, 3);"),
+              "mobile panel: the count sheet uses the same sign, so الفرق means one thing in the app");
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -780,6 +837,8 @@ class T
         ScriptTests();
         StoreCardTests();
         StoreCardLayoutTests();
+        ArticleSearchTests();
+        ReceivedDiffTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

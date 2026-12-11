@@ -277,8 +277,22 @@ namespace IMenu.Inventory.Core
             if (q.Length == 0) return true;
             var hay = FoldText(text);
             foreach (var word in q.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                if (hay.IndexOf(word, StringComparison.Ordinal) < 0) return false;
+                if (!WordHit(hay, word)) return false;
             return true;
+        }
+
+        /// <summary>
+        /// One query word against the folded text: as typed, or with its definite article dropped, so
+        /// "البطاطس" finds "بطاطس". The other direction needs nothing - "بطاطس" is already inside
+        /// "البطاطس" as a substring. Only a word long enough to still have two letters left is trimmed,
+        /// so a two-letter query cannot turn into a match-everything.
+        /// </summary>
+        private static bool WordHit(string hay, string word)
+        {
+            if (hay.IndexOf(word, StringComparison.Ordinal) >= 0) return true;
+            if (word.Length >= 4 && word.StartsWith("ال", StringComparison.Ordinal))
+                return hay.IndexOf(word.Substring(2), StringComparison.Ordinal) >= 0;
+            return false;
         }
 
         /// <summary>The unit a material is counted in, or null when the id is empty or unknown.</summary>

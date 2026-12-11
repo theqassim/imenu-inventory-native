@@ -23,13 +23,30 @@ namespace IMenu.Inventory.Core
         public bool Total { get; set; }
         public string Components { get; set; } = "[]";
 
-        /// <summary>diff = (prev + added) - qty - waste, per the phone's own note.</summary>
+        /// <summary>
+        /// diff = (prev + added) - qty - waste, per the phone's own note. Positive here means the expected
+        /// amount was more than was counted, which is a shortage - the phone's sign, kept as it sends it.
+        /// </summary>
         public double? Diff
         {
             get
             {
                 if (!Qty.HasValue) return null;
                 return Math.Round((Prev ?? 0) + (Added ?? 0) - Qty.Value - (Waste ?? 0), 3);
+            }
+        }
+
+        /// <summary>
+        /// The same difference in the app's own sign: counted minus expected, so a negative number is a
+        /// shortage and a positive one a surplus. This is what every الفرق in the app means (the count
+        /// sheet computes actual - expected), so the panel draws this one, not the phone's inverted Diff.
+        /// </summary>
+        public double? Surplus
+        {
+            get
+            {
+                if (!Qty.HasValue) return null;
+                return Math.Round(Qty.Value + (Waste ?? 0) - (Prev ?? 0) - (Added ?? 0), 3);
             }
         }
     }
