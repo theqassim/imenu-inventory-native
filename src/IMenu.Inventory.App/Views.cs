@@ -468,6 +468,8 @@ namespace IMenu.Inventory.App
             }
 
             var saved = InvMath.CountFor(s, _store, _date, _shifts);
+            // the phone's stocktake fills الفعلي: the sheet he opens already holds what he counted on it
+            var phone = PhoneDayFor(s, _date, saved);
             var lines = InvMath.StocktakeLines(s, _store, _date, _shifts, saved == null ? null : saved.Id);
             var host = new StackPanel();
             var count = V.CountLine();
@@ -494,8 +496,11 @@ namespace IMenu.Inventory.App
                         Padding = new Thickness(6, 4, 6, 4), FlowDirection = FlowDirection.LeftToRight
                     };
                     var prior = saved?.Lines.FirstOrDefault(x => x.MaterialId == l.MaterialId);
+                    double phoneQty = 0;
+                    var fromPhone = phone != null && phone.Actuals != null && phone.Actuals.TryGetValue(l.MaterialId, out phoneQty);
                     string typed;
                     if (_typed.TryGetValue(l.MaterialId, out typed) && typed.Trim().Length > 0) tb.Text = typed;
+                    else if (fromPhone) tb.Text = phoneQty.ToString("0.###");
                     else if (prior != null && prior.Actual.HasValue) tb.Text = prior.Actual.Value.ToString("0.###");
                     var diffCell = V.Cell("—", Ui.BrMute, true);
                     Action sync = () =>
@@ -596,6 +601,33 @@ namespace IMenu.Inventory.App
             var card = Ui.Card(stack);
             card.Margin = new Thickness(0, 12, 0, 0);
             return card;
+        }
+
+        /// <summary>
+        /// The phone's day for this date, when its numbers are the freshest thing we have. The phone
+        /// counts the restaurant's kitchen, so its rows fill that sheet and leave the factory's alone.
+        /// A count saved on this machine after the sync landed keeps its own numbers; anything older
+        /// gives way to the phone. Nothing is written to the count until he presses حفظ الجرد.
+        /// </summary>
+        private ReceivedDay PhoneDayFor(InventoryState s, string date, CountDay saved)
+        {
+            if (_store != StoreKind.Restaurant) return null;
+            ReceivedDay day = null;
+            foreach (var kv in s.Received)
+            {
+                var d = kv.Value;
+                if (d == null || d.Date != date) continue;
+                if (day == null || d.ReceivedAt > day.ReceivedAt) day = d;
+            }
+            if (day == null) return null;
+            if (day.Actuals == null || day.Actuals.Count == 0)
+            {
+                // a day that arrived before the sheet could read it: match it to materials now
+                var r = PhoneAdopt.Apply(s, day);
+                if (r.Created > 0 || r.Reactivated > 0) AppState.Save();
+            }
+            if (saved != null && saved.SavedAt >= day.ReceivedAt) return null;
+            return day;
         }
 
         /// <summary>

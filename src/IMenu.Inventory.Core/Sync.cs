@@ -67,6 +67,13 @@ namespace IMenu.Inventory.Core
         public int QtyRows { get; set; }
         public List<SyncRow> Rows { get; set; } = new List<SyncRow>();
 
+        /// <summary>
+        /// The counted number of every row, already matched to a material of this program (see
+        /// PhoneAdopt). Filled when the day arrives; empty on days that came before it existed, which
+        /// the sheet fills in the first time it opens that day.
+        /// </summary>
+        public Dictionary<string, double> Actuals { get; set; } = new Dictionary<string, double>();
+
         public DateTime ReceivedAt => DateTimeOffset.FromUnixTimeMilliseconds(ReceivedAtMs).LocalDateTime;
     }
 
@@ -255,7 +262,9 @@ namespace IMenu.Inventory.Core
             ReceivedDay existing;
             if (!s.Received.TryGetValue(p.DayKey, out existing))
             {
-                s.Received[p.DayKey] = ToStored(p, source, now);
+                var fresh = ToStored(p, source, now);
+                PhoneAdopt.Apply(s, fresh);          // every row becomes a material and a counted number
+                s.Received[p.DayKey] = fresh;
                 reply.Stored = true; reply.Duplicate = false;
                 return reply;
             }
@@ -269,7 +278,9 @@ namespace IMenu.Inventory.Core
 
             if (p.Rev > existing.Rev)
             {
-                s.Received[p.DayKey] = ToStored(p, source, now);
+                var fresh = ToStored(p, source, now);
+                PhoneAdopt.Apply(s, fresh);          // a newer copy of the day: adopt it again
+                s.Received[p.DayKey] = fresh;
                 reply.Stored = true; reply.Duplicate = false;
                 return reply;
             }

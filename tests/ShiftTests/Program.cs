@@ -975,7 +975,99 @@ class T
         PieceGuardTests();
         DailyReportTests();
         ReportReconcilesTests();
+        PhoneAdoptTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }
+
+    // The phone counts the restaurant kitchen. Its rows become the sheet's الفعلي, a material the
+    // program has never heard of is created once, and a material only the program knows keeps its
+    // empty الفعلي. Matching is the search's own folding, so a second sync of the same day updates
+    // instead of creating a second copy of the same material.
+    static void PhoneAdoptTests()
+    {
+        var s = new InventoryState();
+        s.Units.Add(new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000, Builtin = true });
+        s.Units.Add(new Unit { Id = "u_pc", Name = "فرخة", SubName = "", SubPer = 0, Builtin = true });
+        s.Materials.Add(new Material { Id = "m_rice", Name = "رز", UnitId = "u_kg", Active = true });
+        s.Materials.Add(new Material { Id = "m_chick", Name = "فراخ شواية مستوي", UnitId = "u_pc", Active = false });
+        s.Materials.Add(new Material { Id = "m_sugar", Name = "سكر", UnitId = "u_kg", Active = true });
+
+        var day = new ReceivedDay
+        {
+            Date = "2026-12-11", DayKey = "2026-12-11", Shift = "صباحي", Rev = 1, Source = "wifi",
+            Rows = new List<SyncRow>
+            {
+                new SyncRow { Name = " رز ", Main = "كجم", Sub = "جرام", Per = 1000, Qty = 19.3 },
+                new SyncRow { Name = "فراخ شواية مستوي", Unit = "فرخة", Per = 0, Qty = 2 },
+                new SyncRow { Name = "توميه", Main = "كجم", Sub = "جرام", Per = 1000, Qty = 6.75 },
+                new SyncRow { Name = "توميه", Main = "كجم", Sub = "جرام", Per = 1000, Qty = 6.75 },
+                new SyncRow { Name = "رز", Total = true, Qty = 19.3 },
+                new SyncRow { Name = "بصل", Main = "كجم", Per = 1000 }
+            }
+        };
+
+        var r = PhoneAdopt.Apply(s, day);
+        Check(r.Matched == 2, "phone adopt: رز and the inactive فراخ شواية مستوي match materials the program has");
+        Check(r.Created == 1 && r.CreatedNames.Count == 1 && r.CreatedNames[0] == "توميه",
+              "phone adopt: توميه is new and is created once");
+        Check(r.Duplicate == 1 && r.Skipped == 2,
+              "phone adopt: the name the phone sent twice is a duplicate, a section total and an uncounted row are skipped");
+        Check(r.Reactivated == 1 && s.Materials.First(m => m.Id == "m_chick").Active,
+              "phone adopt: a material the program had retired comes back when the phone counts it");
+
+        var tomato = s.Materials.First(m => m.Name == "توميه");
+        Check(s.Materials.Count == 4, "phone adopt: exactly one material was added");
+        Check(tomato.Kind == "base" && tomato.Price == 0 && tomato.Active,
+              "phone adopt: the created material is an ordinary material with no price");
+        Check(tomato.UnitId == "u_kg" && s.Units.Count == 2,
+              "phone adopt: كجم / جرام / 1000 reuses the unit the program already has, and creates none");
+
+        Check(day.Actuals.Count == 3, "phone adopt: three materials have a counted number");
+        Check(Math.Abs(day.Actuals["m_rice"] - 19.3) < 1e-9, "phone adopt: رز is the 19.3 the phone counted");
+        Check(Math.Abs(day.Actuals["m_chick"] - 2) < 1e-9, "phone adopt: فراخ شواية مستوي is 2");
+        Check(DailyReport.QtyText("كجم", "جرام", 1000, day.Actuals[tomato.Id]) == "6 كجم و750 جرام",
+              "phone adopt: the counted number is the one the page prints, 6 كجم و750 جرام");
+        Check(!day.Actuals.ContainsKey("m_sugar"),
+              "phone adopt: a material the phone did not count has no number, so its الفعلي stays empty");
+
+        // the sheet: the phone's rows sit on the program's rows, and nothing is removed
+        var lines = InvMath.StocktakeLines(s, StoreKind.Restaurant, "2026-12-11");
+        Check(lines.Any(l => l.MaterialId == tomato.Id), "phone adopt: the created material is a row on the sheet");
+        Check(lines.Any(l => l.MaterialId == "m_sugar"), "phone adopt: a material with no phone row is still a row on the sheet");
+        Check(lines.Count == 4, "phone adopt: the sheet has one row per material, four of them");
+
+        // a second sync of the same day: same materials, no second توميه, and a newer count wins
+        var again = new ReceivedDay
+        {
+            Date = "2026-12-11", DayKey = "2026-12-11", Shift = "صباحي", Rev = 2, Source = "wifi",
+            Rows = new List<SyncRow>
+            {
+                new SyncRow { Name = "تومية", Main = "كجم", Sub = "جرام", Per = 1000, Qty = 7 },
+                new SyncRow { Name = "رز", Main = "كجم", Sub = "جرام", Per = 1000, Qty = 20 }
+            }
+        };
+        var r2 = PhoneAdopt.Apply(s, again);
+        Check(r2.Created == 0 && s.Materials.Count == 4,
+              "phone adopt: a second sync creates nothing, even with تومية spelled with a ة");
+        Check(Math.Abs(again.Actuals[s.Materials.First(m => m.Name == "توميه").Id] - 7) < 1e-9,
+              "phone adopt: the newer count replaces the older number on the same material");
+        Check(again.Actuals.Count == 2 && !again.Actuals.ContainsKey("m_chick"),
+              "phone adopt: a day's map is rebuilt from that day's rows, so a dropped row leaves no stale number");
+
+        var views = SourceFile("src", "IMenu.Inventory.App", "Views.cs");
+        var sync = SourceFile("src", "IMenu.Inventory.Core", "Sync.cs");
+        Check(views != null && sync != null, "phone adopt: the screen and the sync sources are readable");
+        if (views == null || sync == null) return;
+        Check(sync.Contains("PhoneAdopt.Apply(s, fresh);") && sync.Contains("public Dictionary<string, double> Actuals"),
+              "phone adopt: every stored or replaced day adopts its rows as it lands");
+        Check(views.Contains("var phone = PhoneDayFor(s, _date, saved);") && views.Contains("else if (fromPhone) tb.Text = phoneQty.ToString(\"0.###\");"),
+              "phone adopt: the sheet's الفعلي field opens with the phone's number");
+        var pick = Slice(views, "private ReceivedDay PhoneDayFor", "/// <summary>\n        /// The daily report, as a PDF");
+        Check(pick != null && pick.Contains("if (_store != StoreKind.Restaurant) return null;"),
+              "phone adopt: only the restaurant sheet takes the phone's rows; the factory's stays as it was");
+        Check(pick != null && pick.Contains("saved.SavedAt >= day.ReceivedAt"),
+              "phone adopt: a count saved on this machine after the sync keeps its own numbers");
+    }
+
 }
