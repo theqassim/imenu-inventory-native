@@ -63,7 +63,6 @@ namespace IMenu.Inventory.App
         private Viewbox _artBox;
         private Button _primary, _ghost;
         private readonly List<Border> _dots = new List<Border>();
-        private readonly Dictionary<int, Canvas> _scenes = new Dictionary<int, Canvas>();
         private static readonly IEasingFunction Ease = new CubicEase { EasingMode = EasingMode.EaseOut };
 
         public IntroView(MainWindow win, Action onDone)
@@ -267,7 +266,7 @@ namespace IMenu.Inventory.App
             SetPrimaryLabel(index == Slides.Length - 1 ? "يلا نبدأ" : "التالي");
             _counter.Text = (index + 1) + " / " + Slides.Length;
             PaintDots(index, false);
-            SwapArt(index);
+            SwapArt(index, false);
         }
 
         private void SetPrimaryLabel(string text)
@@ -312,26 +311,42 @@ namespace IMenu.Inventory.App
             }
         }
 
-        private void SwapArt(int index)
-        {
-            Canvas scene;
-            if (!_scenes.TryGetValue(index, out scene))
-            {
-                scene = Scene(index);
-                _scenes[index] = scene;
-            }
-            _artBox.Child = scene;
-        }
-
         /// <summary>
-        /// Redraws the art in the palette that is current now. Called after a theme switch: the washes are
-        /// mixed from the palette when they are built, so a cached scene would keep the old colours.
+        /// Puts a slide's art in place. Two rules keep this safe: a scene is always built fresh and never
+        /// reused, and nothing already on screen is ever moved to another parent - the outgoing art stays
+        /// where it is, a second copy is laid over it, and it is dropped when it has faded. Moving a live
+        /// visual is what throws "disconnect the child from its current parent first".
         /// </summary>
-        public void Repaint()
+        private void SwapArt(int index, bool animated)
         {
-            if (_root == null) return;
-            _scenes.Clear();
-            Fill(_index);
+            var incoming = new Viewbox
+            {
+                Stretch = Stretch.Uniform,
+                Width = _artBox.Width,
+                Height = _artBox.Height,
+                Child = Scene(index)
+            };
+            if (!animated)
+            {
+                _artHost.Children.Clear();
+                _artBox = incoming;
+                _artHost.Children.Add(incoming);
+                return;
+            }
+            var outgoing = _artBox;
+            // drop anything an interrupted change left behind, so the host never holds more than two
+            for (int k = _artHost.Children.Count - 1; k >= 0; k--)
+            {
+                var c = _artHost.Children[k];
+                if (!ReferenceEquals(c, outgoing)) _artHost.Children.RemoveAt(k);
+            }
+            incoming.Opacity = 0;
+            _artHost.Children.Add(incoming);
+            _artBox = incoming;
+            var token = _anim;
+            Fade(incoming, 1, 40, 160, token);
+            SlideY(incoming, 6, 0, 40, 160, token);
+            Fade(outgoing, 0, 0, 160, token, () => { try { _artHost.Children.Remove(outgoing); } catch (Exception ex) { CrashLog.Write("intro art done", ex); } });
         }
 
         // ================================================================== motion
@@ -527,35 +542,17 @@ namespace IMenu.Inventory.App
                 SlideY(_buttons, 12, 0, 170, 200, token);
             });
 
-            // incoming art under the outgoing one, which is dropped when it has faded
-            var old = _artBox.Child as UIElement;
-            var incoming = new Viewbox { Stretch = Stretch.Uniform, Width = _artBox.Width, Height = _artBox.Height, Child = SceneFor(index) };
-            incoming.Opacity = 0;
-            var layer = new Grid();
-            if (old != null)
-            {
-                var oldHost = new ContentControl { Content = old, Opacity = 1 };
-                layer.Children.Add(oldHost);
-                Fade(oldHost, 0, 0, 160, token, () => { try { layer.Children.Remove(oldHost); } catch { } });
-            }
-            layer.Children.Add(incoming);
-            _artHost.Children.Clear();
-            _artHost.Children.Add(layer);
-            Fade(incoming, 1, 40, 160, token);
-            SlideY(incoming, 6, 0, 40, 160, token);
-            // the art box keeps the same footprint, so the layout does not jump
-            _artBox = incoming;
+            SwapArt(index, true);
         }
 
-        private Canvas SceneFor(int index)
+        /// <summary>
+        /// Redraws the page in the palette that is current now. Called after a theme switch: the art washes
+        /// are mixed from the palette when they are built, so the slide has to be drawn again.
+        /// </summary>
+        public void Repaint()
         {
-            Canvas scene;
-            if (!_scenes.TryGetValue(index, out scene))
-            {
-                scene = Scene(index);
-                _scenes[index] = scene;
-            }
-            return scene;
+            if (_root == null) return;
+            Fill(_index);
         }
 
         private void Fade(UIElement el, double to, int startMs, int ms, int token, Action done = null)

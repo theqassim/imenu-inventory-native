@@ -459,6 +459,147 @@ class T
         Check(IMenu.Inventory.App.Bundle.Resolve(null, new ResolveEventArgs("No.Such.Library")) == null, "bundle: an unknown library is not invented");
     }
 
+    // The crash he hit was "Just disconnect specified child from current parent Visual before attaching
+    // to new parent Visual": one Viewbox was taken out of one host and put into another. WPF does not
+    // render here, so this walks the source of the page and holds it to the rule that made the crash
+    // impossible - every element handed to a host is built in that same method, and the outgoing one
+    // leaves by itself in its own fade callback.
+    static void IntroReparentTests()
+    {
+        var file = IntroViewSource();
+        Check(file != null, "intro swap: the page's source is where the suite can read it");
+        if (file == null) return;
+
+        Check(!file.Contains("_scenes") && !file.Contains("SceneFor("),
+              "intro swap: no scene is kept and handed to a second host");
+
+        var swap = MethodBody(file, "void SwapArt(int index, bool animated)");
+        Check(swap != null && swap.Contains("new Viewbox"), "intro swap: the incoming art is a new element every time");
+        Check(swap != null && !swap.Contains("Children.Add(_artBox)"),
+              "intro swap: the box that is on screen is never added to a host again");
+        Check(swap != null && Count(swap, "_artHost.Children.Add(") == 2
+                && Count(swap, "Children.Add(incoming)") == 2,
+              "intro swap: the swap has one add per branch and both add the new box");
+        Check(swap != null && Count(swap, "_artHost.Children.Clear()") == 1,
+              "intro swap: the unanimated path clears the host before it fills it");
+        Check(swap != null && swap.IndexOf("_artHost.Children.Clear()", StringComparison.Ordinal)
+                < swap.IndexOf("_artHost.Children.Add(incoming)", StringComparison.Ordinal),
+              "intro swap: clearing comes before the add, never after");
+        Check(swap != null && Count(swap, "_artBox = incoming") == 2,
+              "intro swap: each branch remembers the new box, so the next swap knows what is on screen");
+        Check(swap != null && swap.Contains("Fade(outgoing, 0,") && swap.Contains("Remove(outgoing)"),
+              "intro swap: the outgoing box leaves in its own fade callback");
+        Check(swap != null && swap.IndexOf("_artHost.Children.Add(incoming)", StringComparison.Ordinal)
+                < swap.IndexOf("Remove(outgoing)", StringComparison.Ordinal),
+              "intro swap: it is added over the old one first, then the old one goes");
+
+        var adds = Count(file, "_artHost.Children.Add(");
+        Check(adds == 3 && Count(file, "Children.Add(_artBox)") == 1 && Count(file, "Children.Add(incoming)") == 2,
+              "intro swap: the host is filled once at start and once per change, and only those boxes go in (" + adds + ")");
+
+        var fill = MethodBody(file, "void Fill(int index)");
+        var go = MethodBody(file, "void Go(int index)");
+        Check(fill != null && fill.Contains("SwapArt(index, false)"), "intro swap: the first paint swaps without motion");
+        Check(go != null && go.Contains("SwapArt(index, true)"), "intro swap: a step change swaps with motion");
+        Check(file.Contains("public void Repaint()"), "intro swap: the theme repaint still has its entry point");
+    }
+
+    static int Count(string text, string needle)
+    {
+        var n = 0;
+        for (var i = text.IndexOf(needle, StringComparison.Ordinal); i >= 0; i = text.IndexOf(needle, i + needle.Length, StringComparison.Ordinal)) n++;
+        return n;
+    }
+
+    // The body of one method, brace-counted, or null when the method is not in the file.
+    static string MethodBody(string source, string signature)
+    {
+        var at = source.IndexOf(signature, StringComparison.Ordinal);
+        if (at < 0) return null;
+        var open = source.IndexOf('{', at);
+        if (open < 0) return null;
+        var depth = 0;
+        for (var i = open; i < source.Length; i++)
+        {
+            if (source[i] == '{') depth++;
+            else if (source[i] == '}')
+            {
+                depth--;
+                if (depth == 0) return source.Substring(open, i - open + 1);
+            }
+        }
+        return null;
+    }
+
+    static string IntroViewSource()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, "src", "IMenu.Inventory.App", "IntroView.cs");
+            if (File.Exists(candidate)) return File.ReadAllText(candidate);
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
+    // The red banner is the first thing he sees when anything goes wrong, so it has to stay put: its own
+    // row under the header, the page never moving, the text wrapping inside the card and the whole reason
+    // kept in the tooltip. It used to sit in the header inside a horizontal stack, which measures a
+    // TextBlock with no width limit - the reason ran past the card and was cut at the window edge.
+    static void BannerTests()
+    {
+        var win = SourceFile("src", "IMenu.Inventory.App", "MainWindow.cs");
+        var app = SourceFile("src", "IMenu.Inventory.App", "App.xaml.cs");
+        Check(win != null && app != null, "banner: both files are where the suite can read them");
+        if (win == null || app == null) return;
+
+        Check(!win.Contains("titles.Children.Add(_errBox)") && !win.Contains("titles.Children.Add(_flashBox)"),
+              "banner: the message is out of the header, so showing it cannot push the page down");
+        Check(Count(win, "_msgSlot.Children.Add(") == 2, "banner: the message row holds both the reason and the save confirmation");
+        Check(win.Contains("Grid.SetRow(_msgSlot, 1)") && win.Contains("Grid.SetRow(_scroll, 2)"),
+              "banner: the row sits between the header and the page, in its own grid row");
+        Check(win.Contains("private const double MsgRowHeight") && win.Contains("_msgRow.Height = route == \"intro\" ? new GridLength(0) : new GridLength(MsgRowHeight)"),
+              "banner: the row keeps one height on every screen, so the page never moves when a message appears");
+        Check(win.Contains("_msgSlot.Visibility = route == \"intro\" ? Visibility.Collapsed : Visibility.Visible"),
+              "banner: the welcome page stays full bleed, with no empty row above it");
+
+        var block = Slice(win, "_err.TextWrapping", "_errBox.Child = eg;");
+        Check(block != null && block.Contains("TextWrapping.Wrap"), "banner: the reason wraps instead of running off the card");
+        Check(block != null && block.Contains("_err.MaxHeight = 32"), "banner: it stops at two lines");
+        Check(block != null && block.Contains("TextTrimming.CharacterEllipsis"), "banner: a cut line ends in an ellipsis, not mid-letter");
+        Check(block != null && block.Contains("new Grid()") && !block.Contains("Orientation.Horizontal"),
+              "banner: the text sits in a grid with a real width, not in a horizontal stack with none");
+        Check(win.Contains("_errBox.ToolTip = err") && win.Contains("_err.ToolTip = err"),
+              "banner: the whole reason is still readable in the tooltip");
+        Check(win.Contains("_flashBox.Visibility = string.IsNullOrEmpty(fl) || err.Length > 0"),
+              "banner: one message at a time, and the red reason wins");
+
+        var one = MethodBody(app, "static string OneLine(Exception ex)");
+        Check(one != null && !one.Contains("Substring") && !one.Contains("140"),
+              "banner: the reason is no longer cut at 140 characters before it is shown");
+    }
+
+    static string Slice(string text, string from, string to)
+    {
+        var a = text.IndexOf(from, StringComparison.Ordinal);
+        if (a < 0) return null;
+        var b = text.IndexOf(to, a, StringComparison.Ordinal);
+        return b < 0 ? null : text.Substring(a, b - a + to.Length);
+    }
+
+    static string SourceFile(params string[] parts)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            var candidate = Path.Combine(dir.FullName, Path.Combine(parts));
+            if (File.Exists(candidate)) return File.ReadAllText(candidate);
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
     static void Main()
     {
         var s = InventoryState.CreateEmpty();
@@ -498,6 +639,8 @@ class T
         PrepScreenRuleTests();
         SearchTests();
         BundleTests();
+        IntroReparentTests();
+        BannerTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

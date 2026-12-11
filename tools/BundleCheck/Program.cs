@@ -17,7 +17,7 @@ static class Program
     {
         if (args.Length < 2)
         {
-            Console.WriteLine("usage: BundleCheck <one-file exe> <publish folder>");
+            Console.WriteLine("usage: BundleCheck <one-file exe> <publish folder> [source root]");
             return 2;
         }
         var exe = args[0];
@@ -54,10 +54,51 @@ static class Program
         var extra = carried.Keys.Where(k => k.StartsWith("bundle.", StringComparison.Ordinal) && !Expected(folder).ContainsKey(k)).ToList();
         foreach (var name in extra) Console.WriteLine("extra    " + name);
         Console.WriteLine();
-        Console.WriteLine(ok
-            ? "OK: the exe carries all " + Expected(folder).Count + " files (" + total.ToString("n0") + " bytes of payload) in " + Path.GetFileName(exe)
-            : "BROKEN: the exe does not carry everything the program needs");
+        var stale = false;
+        if (args.Length > 2 && !string.IsNullOrEmpty(args[2]))
+        {
+            // A build that quietly reuses yesterday's exe is the one failure nobody can see from outside,
+            // so the exe has to be newer than every source file it claims to be made from.
+            var newest = NewestSource(args[2]);
+            if (newest == null) Console.WriteLine("stale    cannot read the sources under " + args[2]);
+            else
+            {
+                var exeTime = File.GetLastWriteTimeUtc(exe);
+                var fresh = exeTime >= newest.Item2;
+                Console.WriteLine((fresh ? "ok       " : "STALE    ") + "exe written " + exeTime.ToString("yyyy-MM-dd HH:mm:ss") + "Z, newest source "
+                    + newest.Item1 + " " + newest.Item2.ToString("yyyy-MM-dd HH:mm:ss") + "Z");
+                if (!fresh) stale = true;
+            }
+        }
+        Console.WriteLine();
+        if (!ok)
+            Console.WriteLine("BROKEN: the exe does not carry everything the program needs");
+        else if (stale)
+            Console.WriteLine("BROKEN: the exe is older than the sources - it was not built from this code");
+        else
+            Console.WriteLine("OK: the exe carries all " + Expected(folder).Count + " files (" + total.ToString("n0") + " bytes of payload) in " + Path.GetFileName(exe));
         return ok ? 0 : 1;
+    }
+
+    /// <summary>The newest source file the build could have been made from, or null if there are none.</summary>
+    static Tuple<string, DateTime> NewestSource(string root)
+    {
+        Tuple<string, DateTime> best = null;
+        foreach (var dir in new[] { "src", "tools", "tests" })
+        {
+            var full = Path.Combine(root, dir);
+            if (!Directory.Exists(full)) continue;
+            foreach (var file in Directory.GetFiles(full, "*.*", SearchOption.AllDirectories))
+            {
+                var ext = Path.GetExtension(file).ToLowerInvariant();
+                if (ext != ".cs" && ext != ".csproj" && ext != ".xaml" && ext != ".cmd" && ext != ".manifest" && ext != ".ico" && ext != ".ttf") continue;
+                var parts = file.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (parts.Any(p => p == "bin" || p == "obj" || p == "dist")) continue;
+                var when = File.GetLastWriteTimeUtc(file);
+                if (best == null || when > best.Item2) best = Tuple.Create(file, when);
+            }
+        }
+        return best;
     }
 
     /// <summary>

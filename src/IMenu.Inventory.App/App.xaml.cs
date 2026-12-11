@@ -8,12 +8,16 @@ namespace IMenu.Inventory.App
     {
         private DispatcherTimer _backup;
 
-        /// <summary>One line for the banner: no stack, no newlines, short enough to read.</summary>
+        /// <summary>
+        /// The whole reason on one line: no stack trace, no newlines. It is not shortened here any more -
+        /// the banner shows the first two lines of it and keeps the rest in its tooltip, so cutting the text
+        /// at 140 characters only made the reason unreadable.
+        /// </summary>
         private static string OneLine(Exception ex)
         {
             if (ex == null) return "";
-            var m = (ex.Message ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
-            if (m.Length > 140) m = m.Substring(0, 140) + "…";
+            var m = (ex.Message ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\t", " ").Trim();
+            while (m.Contains("  ")) m = m.Replace("  ", " ");
             return m;
         }
 

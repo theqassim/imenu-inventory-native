@@ -22,9 +22,19 @@ namespace IMenu.Inventory.App
         /// <summary>The screen on show right now, so a last-resort handler knows what it was looking at.</summary>
         public string Route { get { return _route; } }
         private readonly TextBlock _flash = Ui.T("", 12, Ui.BrAcc);
-        private readonly Border _flashBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right };
+        private readonly Border _flashBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
         private readonly TextBlock _err = Ui.T("", 12, Ui.BrBad);
-        private readonly Border _errBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 6, 6), Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = 720 };
+        private readonly Border _errBox = new Border { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 6, 6, 6), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Top };
+        /// <summary>
+        /// One row under the header for the save confirmation and the red reason, always the same height.
+        /// The message used to live inside the header, so showing one pushed the page down; and its text sat
+        /// in a horizontal stack, which measures a TextBlock with no width limit, so a long reason ran past
+        /// the card and was cut at the window edge. Its own row holds the header and the page still, and a
+        /// grid gives the text a real width so it wraps.
+        /// </summary>
+        private Grid _msgSlot;
+        private RowDefinition _msgRow;
+        private const double MsgRowHeight = 44;
         private readonly TextBlock _chip = Ui.T("", 11, Ui.BrDim);
         private TextBlock _themeLabel;
         private ContentControl _themeIcon;
@@ -392,6 +402,8 @@ namespace IMenu.Inventory.App
 
             var main = new Grid();
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _msgRow = new RowDefinition { Height = new GridLength(MsgRowHeight) };
+            main.RowDefinitions.Add(_msgRow);
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             _header = new Grid { Margin = new Thickness(32, 24, 32, 4) };
             _header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -405,24 +417,33 @@ namespace IMenu.Inventory.App
             titles.Children.Add(_title);
             titles.Children.Add(_sub);
             _flashBox.Background = Ui.BrPanel2; _flashBox.BorderBrush = Ui.BrAcc2; _flashBox.BorderThickness = new Thickness(1); _flashBox.Child = _flash;
-            titles.Children.Add(_flashBox);
             {
+                // Two lines at most inside the card, with the whole reason in the tooltip and in the log.
                 _err.TextWrapping = TextWrapping.Wrap;
-                var eg = new StackPanel { Orientation = Orientation.Horizontal };
+                _err.TextTrimming = TextTrimming.CharacterEllipsis;
+                _err.MaxHeight = 32;
+                var eg = new Grid();
+                eg.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                eg.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 eg.Children.Add(_err);
                 var x = new Button
                 {
                     Content = Icons.Icon("close", 11, Ui.BrBad), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
                     Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(8, 0, 0, 0), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Top
                 };
-                x.Click += (a, b) => { AppState.Error = null; _errBox.Visibility = Visibility.Collapsed; };
+                x.Click += (a, b) => { AppState.Error = null; _errBox.Visibility = Visibility.Collapsed; _errBox.ToolTip = null; _err.ToolTip = null; };
+                Grid.SetColumn(x, 1);
                 eg.Children.Add(x);
                 _errBox.Background = Ui.BrPanel2; _errBox.BorderBrush = Ui.BrBad; _errBox.BorderThickness = new Thickness(1); _errBox.Child = eg;
-                titles.Children.Add(_errBox);
             }
             _header.Children.Add(titles);
             main.Children.Add(_header);
-            Grid.SetRow(_scroll, 1);
+            _msgSlot = new Grid { Margin = new Thickness(32, 0, 32, 0), VerticalAlignment = VerticalAlignment.Top };
+            _msgSlot.Children.Add(_flashBox);
+            _msgSlot.Children.Add(_errBox);
+            Grid.SetRow(_msgSlot, 1);
+            main.Children.Add(_msgSlot);
+            Grid.SetRow(_scroll, 2);
             main.Children.Add(_scroll);
             Grid.SetColumn(main, 1);
             root.Children.Add(main);
@@ -530,12 +551,19 @@ namespace IMenu.Inventory.App
             KeepActiveNavVisible();
             var fl = AppState.Flash; AppState.Flash = null;
             _flash.Text = fl ?? "";
-            _flashBox.Visibility = string.IsNullOrEmpty(fl) ? Visibility.Collapsed : Visibility.Visible;
-            _err.Text = AppState.Error ?? "";
-            _errBox.Visibility = string.IsNullOrEmpty(AppState.Error) ? Visibility.Collapsed : Visibility.Visible;
+            var err = AppState.Error ?? "";
+            // one message at a time, and the red reason wins: that is the one he must not miss
+            _flashBox.Visibility = string.IsNullOrEmpty(fl) || err.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+            _err.Text = err;
+            _err.ToolTip = err.Length > 0 ? err : null;
+            _errBox.ToolTip = err.Length > 0 ? err : null;
+            _errBox.Visibility = err.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             _host.Content = view;
             _header.Visibility = route == "intro" ? Visibility.Collapsed : Visibility.Visible;
-            _scroll.Padding = route == "intro" ? new Thickness(0) : new Thickness(32, 4, 32, 32);
+            // the welcome page is full bleed: no header, and no empty message row either
+            _msgRow.Height = route == "intro" ? new GridLength(0) : new GridLength(MsgRowHeight);
+            _msgSlot.Visibility = route == "intro" ? Visibility.Collapsed : Visibility.Visible;
+            _scroll.Padding = route == "intro" ? new Thickness(0) : new Thickness(32, 0, 32, 32);
             if (route == "intro" && _intro != null)
             {
                 var iv = _intro;

@@ -30,10 +30,14 @@ The one thing it cannot carry is .NET Framework itself. The machine needs .NET F
 ships with Windows 10 1903 and later and is on any Windows 7 SP1 that has had Windows Update. Without
 it the program says so in Arabic and stops, instead of dying later with a message nobody can act on.
 
-`build-onefile.cmd` publishes the folder build first, then builds the same project with
-`-p:Bundle=true`, which embeds that folder's files as resources, and then checks the finished exe with
-`tools\BundleCheck` that not one file is missing. `build-windows.cmd` is untouched and is still what
-to use while developing.
+`build-onefile.cmd` empties every folder it writes to, rebuilds, publishes into a folder of its own
+(`dist\_onefile_src`, never the `dist\IMenuInventory` that `build-windows.cmd` writes to), then builds
+the same project with `-p:Bundle=true`, which embeds that folder's files as resources. It then checks
+the finished exe with `tools\BundleCheck`: every file present, and the exe newer than every source
+file, so a stale exe cannot be passed off as a fresh one. The last line it prints is
+`ONE-FILE BUILD OK | sha=... | <bytes> bytes | exe <date> <time> | <path>`, or
+`ONE-FILE BUILD FAILED | <reason>`. `build-windows.cmd` is untouched and is still what to use while
+developing.
 
 ## Where the data lives
 
