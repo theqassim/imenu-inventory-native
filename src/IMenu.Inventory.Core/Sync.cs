@@ -51,6 +51,20 @@ namespace IMenu.Inventory.Core
         }
     }
 
+    /// <summary>
+    /// One row of the phone's stocktake as the phone recorded it: the opening it saw, what came in,
+    /// what was wasted, what it sold, and what it counted. The program shows these only where it has
+    /// nothing of its own for that material on that day.
+    /// </summary>
+    public class PhoneRow
+    {
+        public double Opening { get; set; }
+        public double Added { get; set; }
+        public double Waste { get; set; }
+        public double Sold { get; set; }
+        public double Counted { get; set; }
+    }
+
     public class ReceivedDay
     {
         public string DayKey { get; set; } = "";
@@ -73,6 +87,9 @@ namespace IMenu.Inventory.Core
         /// the sheet fills in the first time it opens that day.
         /// </summary>
         public Dictionary<string, double> Actuals { get; set; } = new Dictionary<string, double>();
+
+        /// <summary>The whole row per material: opening, added, waste, sold and the counted number.</summary>
+        public Dictionary<string, PhoneRow> PhoneRows { get; set; } = new Dictionary<string, PhoneRow>();
 
         public DateTime ReceivedAt => DateTimeOffset.FromUnixTimeMilliseconds(ReceivedAtMs).LocalDateTime;
     }

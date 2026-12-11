@@ -32,7 +32,9 @@ namespace IMenu.Inventory.Core
             var result = new Result();
             if (s == null || day == null || day.Rows == null) return result;
             if (day.Actuals == null) day.Actuals = new Dictionary<string, double>();
+            if (day.PhoneRows == null) day.PhoneRows = new Dictionary<string, PhoneRow>();
             day.Actuals.Clear();
+            day.PhoneRows.Clear();
 
             var byName = new Dictionary<string, Material>(StringComparer.Ordinal);
             foreach (var m in s.Materials)
@@ -77,7 +79,16 @@ namespace IMenu.Inventory.Core
                     result.CreatedNames.Add(m.Name);
                 }
                 // the same rounding the report prints, so the sheet and the sheet's PDF agree
-                day.Actuals[m.Id] = DailyReport.PrintRounded(row.Qty.Value, row.Per);
+                var counted = DailyReport.PrintRounded(row.Qty.Value, row.Per);
+                day.Actuals[m.Id] = counted;
+                day.PhoneRows[m.Id] = new PhoneRow
+                {
+                    Opening = row.Prev ?? 0,
+                    Added = row.Added ?? 0,
+                    Waste = row.Waste ?? 0,
+                    Sold = Math.Round((row.Prev ?? 0) + (row.Added ?? 0) - row.Qty.Value - (row.Waste ?? 0), 3),
+                    Counted = counted
+                };
             }
             return result;
         }

@@ -470,7 +470,8 @@ namespace IMenu.Inventory.App
             var saved = InvMath.CountFor(s, _store, _date, _shifts);
             // the phone's stocktake fills الفعلي: the sheet he opens already holds what he counted on it
             var phone = PhoneDayFor(s, _date, saved);
-            var lines = InvMath.StocktakeLines(s, _store, _date, _shifts, saved == null ? null : saved.Id);
+            var lines = InvMath.StocktakeLines(s, _store, _date, _shifts, saved == null ? null : saved.Id,
+                                               phone == null ? null : phone.PhoneRows);
             var host = new StackPanel();
             var count = V.CountLine();
             Action render = () =>
@@ -520,7 +521,8 @@ namespace IMenu.Inventory.App
                         V.Cell(l.Name, null, false, true),
                         V.Cell(InvMath.FmtNum(l.Opening), null, true),
                         V.Cell(l.Ins > 0 ? "+" + InvMath.FmtNum(l.Ins) : "—", Ui.BrAcc, true),
-                        V.Cell(l.Outs > 0 ? "-" + InvMath.FmtNum(l.Outs) : "—", Ui.BrBad, true),
+                        V.Cell(l.Outs > 0 ? "-" + InvMath.FmtNum(l.Outs) : l.Outs < 0 ? "+" + InvMath.FmtNum(-l.Outs) : "—",
+                               l.Outs < 0 ? Ui.BrAcc : Ui.BrBad, true),
                         V.Cell(l.Waste > 0 ? "-" + InvMath.FmtNum(l.Waste) : "—", Ui.BrWarn, true),
                         V.Cell(InvMath.FmtNum(l.Expected), null, true, true),
                         tb,
@@ -612,13 +614,7 @@ namespace IMenu.Inventory.App
         private ReceivedDay PhoneDayFor(InventoryState s, string date, CountDay saved)
         {
             if (_store != StoreKind.Restaurant) return null;
-            ReceivedDay day = null;
-            foreach (var kv in s.Received)
-            {
-                var d = kv.Value;
-                if (d == null || d.Date != date) continue;
-                if (day == null || d.ReceivedAt > day.ReceivedAt) day = d;
-            }
+            var day = InvMath.PhoneDay(s, date);
             if (day == null) return null;
             if (day.Actuals == null || day.Actuals.Count == 0)
             {

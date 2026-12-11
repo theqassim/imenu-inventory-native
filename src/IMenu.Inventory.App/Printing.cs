@@ -71,7 +71,9 @@ namespace IMenu.Inventory.App
             var want = InvMath.Normalize(shiftIds);
             var span = InvMath.Span(s, want);
             var saved = InvMath.CountFor(s, store, date, want);
-            var lines = InvMath.StocktakeLines(s, store, date, want, saved == null ? null : saved.Id);
+            var phoneDay = store == StoreKind.Restaurant ? InvMath.PhoneDay(s, date) : null;
+            var lines = InvMath.StocktakeLines(s, store, date, want, saved == null ? null : saved.Id,
+                                               phoneDay == null ? null : phoneDay.PhoneRows);
             var rows = new List<string[]>();
             foreach (var l in lines)
             {
@@ -86,7 +88,7 @@ namespace IMenu.Inventory.App
                     InvMath.UnitLabel(s, m),
                     InvMath.FmtNum(l.Opening),
                     l.Ins > 0 ? InvMath.FmtNum(l.Ins) : "—",
-                    l.Outs > 0 ? InvMath.FmtNum(l.Outs) : "—",
+                    l.Outs > 0 ? InvMath.FmtNum(l.Outs) : l.Outs < 0 ? "+" + InvMath.FmtNum(-l.Outs) : "—",
                     l.Waste > 0 ? InvMath.FmtNum(l.Waste) : "—",
                     InvMath.FmtNum(l.Expected),
                     blank || !actual.HasValue ? "" : InvMath.FmtNum(actual.Value),

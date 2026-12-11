@@ -1068,6 +1068,43 @@ class T
               "phone adopt: only the restaurant sheet takes the phone's rows; the factory's stays as it was");
         Check(pick != null && pick.Contains("saved.SavedAt >= day.ReceivedAt"),
               "phone adopt: a count saved on this machine after the sync keeps its own numbers");
+
+        // The sheet right after a sync on a program that has nothing of its own: the phone's row fills
+        // every column, so المتوقع comes out at exactly the number the phone counted and the فرق is
+        // zero. That is the check that proves the mapping - الفعلي is the count, never a computed value.
+        var fresh = new InventoryState();
+        var synced = new ReceivedDay
+        {
+            Date = "2026-12-11", DayKey = "2026-12-11", Shift = "صباحي", Rev = 1, Source = "wifi",
+            Rows = new List<SyncRow>
+            {
+                new SyncRow { Name = "رز", Main = "كجم", Sub = "جرام", Per = 1000, Prev = 5.65, Added = 21.5, Waste = 0, Qty = 19.3 },
+                new SyncRow { Name = "صوص شيدر", Main = "كيس", Per = 0, Prev = 1, Added = 0, Waste = 0, Qty = 0 }
+            }
+        };
+        PhoneAdopt.Apply(fresh, synced);
+        var sheet = InvMath.StocktakeLines(fresh, StoreKind.Restaurant, "2026-12-11", null, null, synced.PhoneRows);
+        var rice = sheet.First(l => l.Name == "رز");
+        Check(Math.Abs(rice.Opening - 5.65) < 1e-9, "phone adopt: الافتتاحي is the phone's قبل, not its count");
+        Check(Math.Abs(rice.Ins - 21.5) < 1e-9 && Math.Abs(rice.Outs - 7.85) < 1e-9,
+              "phone adopt: وارد and منصرف are the phone's own row");
+        Check(Math.Abs(rice.Expected - 19.3) < 1e-9, "phone adopt: المتوقع comes out at the phone's count, 19.3");
+        var riceId = fresh.Materials.First(m => m.Name == "رز").Id;
+        Check(Math.Abs(synced.Actuals[riceId] - rice.Expected) < 1e-9,
+              "phone adopt: الفعلي is that same count, so the فرق on a synced row is zero");
+        var cheese = sheet.First(l => l.Name == "صوص شيدر");
+        Check(Math.Abs(cheese.Opening - 1) < 1e-9 && Math.Abs(cheese.Outs - 1) < 1e-9 && Math.Abs(cheese.Expected) < 1e-9,
+              "phone adopt: a row counted at 0 still adds up (قبل 1, منصرف 1, المتوقع 0, الفعلي 0)");
+
+        // Once the program has a movement of its own for that material, its numbers win and the phone
+        // fills only الفعلي, so the فرق is the real difference he is counting to find.
+        fresh.Movements.Add(new Movement { Kind = "supply", MaterialId = riceId, Store = StoreKind.Restaurant, Qty = 2, Date = "2026-12-11" });
+        var sheet2 = InvMath.StocktakeLines(fresh, StoreKind.Restaurant, "2026-12-11", null, null, synced.PhoneRows);
+        var rice2 = sheet2.First(l => l.Name == "رز");
+        Check(Math.Abs(rice2.Ins - 2) < 1e-9 && Math.Abs(rice2.Outs) < 1e-9,
+              "phone adopt: the program's own وارد wins over the phone's once it has one");
+        Check(Math.Abs(rice2.Expected - 7.65) < 1e-9,
+              "phone adopt: المتوقع then follows the program, 5.65 + 2, leaving a real فرق against 19.3");
     }
 
 }

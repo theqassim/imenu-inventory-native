@@ -557,7 +557,8 @@ namespace IMenu.Inventory.Core
         /// clock window of the selected shifts. The opening also carries the adjustments of the other
         /// counts saved on the same day, so a second count starts from the last physical count.
         /// </summary>
-        public static List<CountRow> StocktakeLines(InventoryState s, StoreKind store, string date, IList<string> shiftIds, string ignoreCountRef = null)
+        public static List<CountRow> StocktakeLines(InventoryState s, StoreKind store, string date, IList<string> shiftIds, string ignoreCountRef = null,
+            IDictionary<string, PhoneRow> phone = null)
         {
             var span = Span(s, shiftIds);
             var scoped = span.Any;
@@ -566,6 +567,20 @@ namespace IMenu.Inventory.Core
             {
                 var opening = Round(BalanceBefore(s, m.Id, store, date) + CountedBefore(s, m.Id, store, date, ignoreCountRef));
                 var d = scoped ? NetOnShifts(s, m.Id, store, date, span) : NetOn(s, m.Id, store, date);
+                // The phone's row stands in only where the program has nothing of its own for this
+                // material on this day: its قبل for a material with no opening, and its وارد/هالك/المبيع
+                // for a material with no movement at all. Where the program has its own numbers they win,
+                // and the difference against the phone's count is the real فرق he wants to see.
+                PhoneRow p = null;
+                if (phone != null) phone.TryGetValue(m.Id, out p);
+                if (p != null)
+                {
+                    if (Math.Abs(opening) < 0.0005) opening = Round(p.Opening);
+                    if (Math.Abs(d.Ins) < 0.0005 && Math.Abs(d.Outs) < 0.0005 && Math.Abs(d.Waste) < 0.0005)
+                    {
+                        d.Ins = Round(p.Added); d.Outs = Round(p.Sold); d.Waste = Round(p.Waste);
+                    }
+                }
                 list.Add(new CountRow
                 {
                     MaterialId = m.Id, Name = m.Name, UnitLabel = UnitLabel(s, m),
@@ -574,6 +589,20 @@ namespace IMenu.Inventory.Core
                 });
             }
             return list;
+        }
+
+        /// <summary>The newest stocktake the phone sent for a date, or null when it sent none.</summary>
+        public static ReceivedDay PhoneDay(InventoryState s, string date)
+        {
+            ReceivedDay best = null;
+            if (s == null || s.Received == null) return null;
+            foreach (var kv in s.Received)
+            {
+                var d = kv.Value;
+                if (d == null || d.Date != date) continue;
+                if (best == null || d.ReceivedAt > best.ReceivedAt) best = d;
+            }
+            return best;
         }
 
         /// <summary>What the other counts of the same day already moved this material by (a physical count, not a sale).</summary>
@@ -756,7 +785,8 @@ namespace IMenu.Inventory.Core
             var recordId = existing != null && !string.IsNullOrEmpty(existing.Id) ? existing.Id : Guid.NewGuid().ToString("N").Substring(0, 10);
 
             ClearCountRef(s, recordId);
-            var lines = StocktakeLines(s, store, date, want, recordId);
+            var phoneDay = store == StoreKind.Restaurant ? PhoneDay(s, date) : null;
+            var lines = StocktakeLines(s, store, date, want, recordId, phoneDay == null ? null : phoneDay.PhoneRows);
             var span = Span(s, want);
             var day = new CountDay
             {
