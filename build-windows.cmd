@@ -45,7 +45,7 @@ if not exist "%OUT%\x86\SQLite.Interop.dll" goto :nointerop
 if not exist "%OUT%\x64\SQLite.Interop.dll" goto :nointerop
 
 echo  [4/4] desktop shortcut...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe=(Resolve-Path '%OUT%\IMenuInventory.exe').Path; $l=Join-Path ([Environment]::GetFolderPath('Desktop')) 'IMenu Inventory.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($l); $s.TargetPath=$exe; $s.WorkingDirectory=Split-Path $exe; $s.IconLocation=$exe+',0'; $s.Description='I-Menu Inventory'; $s.Save(); 'shortcut -> ' + $exe"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$exe=(Resolve-Path '%OUT%\IMenuInventory.exe').Path; $l=Join-Path ([Environment]::GetFolderPath('Desktop')) 'I-Menu Inventory.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($l); $s.TargetPath=$exe; $s.WorkingDirectory=Split-Path $exe; $s.IconLocation=$exe+',0'; $s.Description='I-Menu Inventory'; $s.Save(); 'shortcut -> ' + $exe"
 if not "%errorlevel%"=="0" echo  note: the desktop shortcut was not updated. The build itself is fine.
 
 set "SHA=unknown"

@@ -51,6 +51,46 @@ file, so a stale exe cannot be passed off as a fresh one. The last line it print
 `ONE-FILE BUILD FAILED | <reason>`. `build-windows.cmd` is untouched and is still what to use while
 developing.
 
+## A real Setup installer
+
+    .\build-setup.cmd
+
+That produces `dist\IMenuInventory-Setup\IMenuInventory-Setup.exe`: one file to send to a client.
+Double-click it and the program installs for whoever ran it - an icon on the desktop, one in the
+Start menu, and an entry in Add/Remove Programs. No administrator password, no internet, and nothing
+else has to travel with it.
+
+- It installs to `%LOCALAPPDATA%\Programs\IMenuInventory` and writes only `HKCU`
+  (`...\CurrentVersion\Uninstall\IMenuInventory`), which is what keeps Windows 7 from asking for a
+  password. The desktop and Start menu shortcuts point at the installed exe.
+- The data stays in `%APPDATA%\IMenuInventory` and is never touched: reinstalling over an older
+  version keeps every count. Add/Remove Programs asks once whether the data goes too.
+- No packaging tool is needed. Inno Setup, NSIS and 7-Zip are all things he would have to install
+  first, and his machine has the .NET SDK and nothing else. The Setup is a small .NET project
+  (`tools\Setup`) built by that same SDK, with the finished publish folder embedded inside it as
+  resources - the same shape as the one-file build, and checked the same way.
+- The same exe is the uninstaller: it copies itself into the install folder as
+  `Uninstall-IMenuInventory.exe`, and that copy is what Add/Remove Programs runs. It asks once
+  whether to delete the data, removes the shortcuts (only ones that point at this program), deletes
+  the registry entry, then hands the folder to `cmd` so it can delete itself after it exits.
+- `tools\SetupCheck` reads the payload back out of the built exe and compares it with the publish
+  folder byte for byte, and fails if the Setup is older than the sources. A Setup carrying half a
+  program, or yesterday's program, cannot reach him.
+- Every failure is a message box in Arabic naming the exact file that could not be written; the same
+  line goes to `%APPDATA%\IMenuInventory\install.log`, so a client's failure can be read later.
+- A running copy of the installed program is closed first (asked first, and only the copy in the
+  install folder - a dist copy or a USB copy is left alone).
+
+The last line it prints is
+`SETUP BUILD OK | sha=... | IMenuInventory-Setup.exe | <bytes> bytes | version 1.0.<n> | exe <date> <time> | <path>`,
+or `SETUP BUILD FAILED | <reason>`. `build-windows.cmd` and `build-onefile.cmd` are untouched in what
+they produce.
+
+The one thing the Setup cannot carry is .NET Framework, exactly like the one-file build: the machine
+needs .NET Framework 4.8 once. It ships with Windows 10 1903 and later and is on any Windows 7 SP1
+that has had Windows Update. Without it Windows itself shows the "requires .NET Framework" dialog
+before either the Setup or the program can start.
+
 ## Where the data lives
 
 `%APPDATA%\IMenuInventory\inventory-data.json`, with a backup every minute in `backups\`

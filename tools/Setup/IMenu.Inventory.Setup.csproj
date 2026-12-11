@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>IMenu.Inventory.Setup</RootNamespace>
+    <AssemblyName>IMenuInventory-Setup</AssemblyName>
+    <LangVersion>9.0</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\..\src\IMenu.Inventory.App\Assets\app.ico</ApplicationIcon>
+    <Product>I-Menu Inventory</Product>
+    <Company>I-Menu</Company>
+    <AssemblyTitle>I-Menu Inventory Setup</AssemblyTitle>
+    <Description>Installs I-Menu Inventory for the current user. No administrator, no internet.</Description>
+    <!--
+      64-bit on 64-bit Windows on purpose. The Setup has to close the running program before it can
+      replace its files, and it finds it by the path the process was started from - a 32-bit process
+      cannot read that from a 64-bit one. On 32-bit Windows this exe is 32-bit, like the program, so
+      the two always match.
+    -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <SetupVersion Condition="'$(SetupVersion)' == ''">1.0.0</SetupVersion>
+    <Version>$(SetupVersion)</Version>
+    <!-- What Add/Remove Programs shows: "1.0.26 (183cc64)". The SDK would otherwise append "+<full sha>". -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <InformationalVersion Condition="'$(BuildSha)' != ''">$(SetupVersion) ($(BuildSha))</InformationalVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <!--
+    The whole point of this project: the program travels inside the Setup. build-setup.cmd publishes
+    the app into a folder of its own and passes -p:PayloadSource=<that folder>; every file there is
+    embedded as "payload/<path inside the install folder>", which is the name Payload.cs writes it
+    back out under. A Setup built without a publish folder is refused rather than produced empty.
+  -->
+  <ItemGroup Condition="'$(PayloadSource)' != ''">
+    <EmbeddedResource Include="$(PayloadSource)\IMenuInventory.exe" LogicalName="payload/IMenuInventory.exe" />
+    <EmbeddedResource Include="$(PayloadSource)\IMenuInventory.exe.config" LogicalName="payload/IMenuInventory.exe.config" Condition="Exists('$(PayloadSource)\IMenuInventory.exe.config')" />
+    <EmbeddedResource Include="$(PayloadSource)\*.dll" LogicalName="payload/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(PayloadSource)\x86\SQLite.Interop.dll" LogicalName="payload/x86/SQLite.Interop.dll" />
+    <EmbeddedResource Include="$(PayloadSource)\x64\SQLite.Interop.dll" LogicalName="payload/x64/SQLite.Interop.dll" />
+  </ItemGroup>
+
+  <Target Name="CheckPayloadSource" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(PayloadSource)' == ''"
+           Text="Setup: build it with build-setup.cmd, which publishes the program first and passes -p:PayloadSource=&lt;publish folder&gt;. A Setup with no program inside it must not be built." />
+    <Error Condition="!Exists('$(PayloadSource)\IMenuInventory.exe')"
+           Text="Setup: '$(PayloadSource)' is not a finished publish folder - there is no IMenuInventory.exe in it." />
+    <Error Condition="!Exists('$(PayloadSource)\IMenuInventory.exe.config')" Text="Setup: the publish folder has no IMenuInventory.exe.config." />
+    <Error Condition="!Exists('$(PayloadSource)\x86\SQLite.Interop.dll')" Text="Setup: the publish folder has no x86\SQLite.Interop.dll." />
+    <Error Condition="!Exists('$(PayloadSource)\x64\SQLite.Interop.dll')" Text="Setup: the publish folder has no x64\SQLite.Interop.dll." />
+  </Target>
+</Project>
