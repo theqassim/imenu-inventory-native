@@ -581,11 +581,21 @@ namespace IMenu.Inventory.Core
                         d.Ins = Round(p.Added); d.Outs = Round(p.Sold); d.Waste = Round(p.Waste);
                     }
                 }
+                // Each of the four inputs is rounded once to a step the unit can print, and المتوقع is
+                // computed from those rounded numbers, so the row adds up as printed. Without this a
+                // half chicken would print as 1 in one cell and 2 in the next and the row would stop
+                // reconciling the moment the sheet stopped showing decimals.
+                var unit = Unit(s, m.UnitId);
+                var per = unit != null ? unit.SubPer : 0;
+                opening = DailyReport.PrintRounded(opening, per);
+                d.Ins = DailyReport.PrintRounded(d.Ins, per);
+                d.Outs = DailyReport.PrintRounded(d.Outs, per);
+                d.Waste = DailyReport.PrintRounded(d.Waste, per);
                 list.Add(new CountRow
                 {
                     MaterialId = m.Id, Name = m.Name, UnitLabel = UnitLabel(s, m),
                     Opening = opening, Ins = d.Ins, Outs = d.Outs, Waste = d.Waste,
-                    Expected = Round(opening + d.Ins - d.Outs - d.Waste)
+                    Expected = DailyReport.PrintRounded(opening + d.Ins - d.Outs - d.Waste, per)
                 });
             }
             return list;

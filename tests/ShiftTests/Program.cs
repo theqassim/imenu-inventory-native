@@ -1106,6 +1106,23 @@ class T
               "phone adopt: the program's own وارد wins over the phone's once it has one");
         Check(Math.Abs(rice2.Expected - 7.65) < 1e-9,
               "phone adopt: المتوقع then follows the program, 5.65 + 2, leaving a real فرق against 19.3");
+
+        // A unit that cannot be split prints whole in every cell, so each input is rounded once before
+        // المتوقع is worked out: a half chicken is one chicken in منصرف, and the row still adds up.
+        var pieces = new InventoryState();
+        pieces.Units.Add(new Unit { Id = "u_pc", Name = "فرخة", SubPer = 0 });
+        pieces.Materials.Add(new Material { Id = "m_ch", Name = "فراخ شواية مستوي", UnitId = "u_pc", Active = true });
+        pieces.Movements.Add(new Movement { Kind = "supply", MaterialId = "m_ch", Store = StoreKind.Restaurant, Qty = 2, Date = "2026-12-10" });
+        pieces.Movements.Add(new Movement { Kind = "sale", MaterialId = "m_ch", Store = StoreKind.Restaurant, Qty = -0.5, Date = "2026-12-11" });
+        var row = InvMath.StocktakeLines(pieces, StoreKind.Restaurant, "2026-12-11").First();
+        Check(Math.Abs(row.Opening - 2) < 1e-9 && Math.Abs(row.Outs - 1) < 1e-9,
+              "sheet: a half chicken prints as one in منصرف, so the cell is a whole number");
+        Check(Math.Abs(row.Expected - 1) < 1e-9,
+              "sheet: المتوقع is 2 less 1, the numbers as printed, not 1.5 that nothing can show");
+        Check(Math.Abs(row.Opening - row.Ins - row.Waste - row.Outs - row.Expected) < 1e-9,
+              "sheet: every row adds up from the numbers printed on it");
+        Check(Math.Abs(DailyReport.PrintRounded(1.5, 0) - 2) < 1e-9,
+              "sheet: the counted 1.5 prints 2, so its فرق is +1 and not a fraction");
     }
 
 
