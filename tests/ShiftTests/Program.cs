@@ -580,6 +580,19 @@ class T
               "banner: the reason is no longer cut at 140 characters before it is shown");
     }
 
+    // A script's commands, without its comments: a rem line may well name the trap it avoids.
+    static string BatchCode(string text)
+    {
+        var keep = new List<string>();
+        foreach (var line in text.Split('\n'))
+        {
+            var t = line.Trim();
+            if (t.StartsWith("rem", StringComparison.OrdinalIgnoreCase) || t.StartsWith("::", StringComparison.Ordinal)) continue;
+            keep.Add(line);
+        }
+        return string.Join("\n", keep);
+    }
+
     static string Slice(string text, string from, string to)
     {
         var a = text.IndexOf(from, StringComparison.Ordinal);
@@ -598,6 +611,53 @@ class T
             dir = dir.Parent;
         }
         return null;
+    }
+
+    // Both build scripts once lied: build-windows.cmd printed "Done" over a failed publish, because
+    // `if errorlevel 1` reads a .NET host's huge negative exit code as "less than 1", and it trusted a
+    // dotnet on PATH that turned out to have no SDK. These checks hold the scripts to the rules that
+    // stop that: find and prove the SDK, check an exact zero, wipe the output first, print the exe's
+    // real stamp last.
+    static void ScriptTests()
+    {
+        var sdk = SourceFile("find-sdk.cmd");
+        var win = SourceFile("build-windows.cmd");
+        var one = SourceFile("build-onefile.cmd");
+        Check(sdk != null && win != null && one != null, "scripts: all three build files are where the suite can read them");
+        if (sdk == null || win == null || one == null) return;
+
+        Check(sdk.Contains("--list-sdks"), "sdk: a dotnet is only accepted when it can list an SDK, not just because it is on PATH");
+        Check(sdk.Contains("DOTNET_ROOT") && sdk.Contains(@"%ProgramFiles%\dotnet\dotnet.exe")
+                && sdk.Contains(@"%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe") && sdk.Contains(@"%ProgramFiles(x86)%\dotnet"),
+              "sdk: it looks in DOTNET_ROOT, Program Files, LocalAppData and Program Files (x86)");
+        Check(!BatchCode(sdk).Contains("setlocal"), "sdk: the SDK it finds is left set for the script that called it");
+        Check(sdk.Contains("winget install Microsoft.DotNet.SDK.8") && sdk.Contains("dotnet-install"),
+              "sdk: when there is none it names both ways to install one, then stops");
+        Check(sdk.Contains("chcp 65001"), "sdk: the console is switched to UTF-8, so the Arabic line is not rubbish");
+        Check(sdk.Contains(@"%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe") && sdk.Contains(@"%USERPROFILE%\.dotnet\dotnet.exe"),
+              "sdk: a per-user install from the dotnet-install script is found too");
+        Check(sdk.Contains("nothing to add to PATH"), "sdk: it never asks him to touch PATH, it calls the dotnet it found by full path");
+        Check(!BatchCode(sdk).Contains("setx "), "sdk: it does not change his environment");
+
+        foreach (var pair in new[] { new[] { "build-windows", win }, new[] { "build-onefile", one } })
+        {
+            var name = pair[0];
+            var text = pair[1];
+            Check(text.Contains("call \"%ROOT%find-sdk.cmd\""), name + ": it finds the SDK through find-sdk.cmd");
+            Check(!BatchCode(text).Contains("if errorlevel 1"), name + ": no `if errorlevel 1`, which misses a negative exit code");
+            Check(Count(text, "if not \"%RC%\"==\"0\"") + Count(text, "if not \"%errorlevel%\"==\"0\"") >= 2,
+                  name + ": every dotnet step is checked for an exact zero");
+            Check(text.IndexOf("OK ^| sha=", StringComparison.Ordinal) > text.IndexOf("publish", StringComparison.Ordinal),
+                  name + ": the OK line comes after the publish, never before it");
+        }
+
+        Check(win.Contains("rd /s /q \"%OUT%\""), "build-windows: the output folder is emptied first, so no old exe can pass for a new one");
+        Check(win.Contains("for %%f in (\"%OUT%\\IMenuInventory.exe\") do set \"STAMP=%%~tf\""),
+              "build-windows: it prints the exe's own timestamp");
+        Check(win.Contains("if not exist \"%OUT%\\IMenuInventory.exe\" goto :noexe"),
+              "build-windows: a publish that writes no exe is a failure, not a success");
+        Check(one.Contains("ONE-FILE BUILD OK ^| sha=%SHA%%DIRTY% ^| %SIZE% bytes ^| exe %STAMP% ^| %EXE%"),
+              "build-onefile: the final line keeps its shape");
     }
 
     static void Main()
@@ -641,6 +701,7 @@ class T
         BundleTests();
         IntroReparentTests();
         BannerTests();
+        ScriptTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

@@ -4,13 +4,14 @@ rem It carries the program, every library it uses, and the native SQLite driver 
 rem Windows - nothing else has to travel with it, no install, no admin.
 rem Runs on Windows 7 SP1 and up, which needs .NET Framework 4.8 once (any Windows 7 that has had
 rem Windows Update has it; Windows 10 1903 and later ship with it).
-rem build-windows.cmd is untouched - this is a second target, not a replacement.
+rem build-windows.cmd is untouched in what it produces - this is a second target, not a replacement.
 rem
 rem This script is deterministic on purpose. A one-file exe that quietly carries yesterday's code is
 rem the one failure nobody can see from the outside, so: every folder it writes to is emptied first,
 rem the project is rebuilt rather than trusted, it packs from a folder of its own (never the folder
-rem build-windows.cmd writes to), and the last line states the commit, the size and the time so the
-rem exe on disk can be checked against the code it was built from.
+rem build-windows.cmd writes to), every dotnet call is checked for an exact zero exit code, and the
+rem last line states the commit, the size and the time so the exe on disk can be checked against the
+rem code it was built from.
 setlocal enabledelayedexpansion
 set "ROOT=%~dp0"
 set "SRC=%ROOT%dist\_onefile_src"
@@ -20,12 +21,15 @@ set "EXE=%ONE%\IMenuInventory-OneFile.exe"
 set "APP=%ROOT%src\IMenu.Inventory.App\IMenu.Inventory.App.csproj"
 set "CHECK=%ROOT%tools\BundleCheck\BundleCheck.csproj"
 
-where dotnet >nul 2>nul
-if errorlevel 1 (
+if not exist "%ROOT%find-sdk.cmd" (
   echo.
-  echo ONE-FILE BUILD FAILED ^| the .NET SDK is not on PATH - install it once with:  winget install Microsoft.DotNet.SDK.8
+  echo ONE-FILE BUILD FAILED ^| find-sdk.cmd is missing from %ROOT% - the folder is incomplete
   exit /b 1
 )
+call "%ROOT%find-sdk.cmd"
+if not "%errorlevel%"=="0" exit /b 1
+echo  using .NET SDK: %SDKVER%
+echo  dotnet: %DOTNET%
 
 echo  [1/6] emptying every folder this build writes to...
 call :wipe "%SRC%"
@@ -37,24 +41,28 @@ call :wipe "%ROOT%src\IMenu.Inventory.Core\bin\Release\net48"
 call :wipe "%ROOT%src\IMenu.Inventory.Core\obj\Release\net48"
 
 echo  [2/6] rebuilding, then publishing into this build's own folder...
-dotnet build "%APP%" -f net48 -c Release -t:Rebuild --nologo
-if errorlevel 1 goto :fail
-dotnet publish "%APP%" -f net48 -c Release --no-build -o "%SRC%" --nologo
-if errorlevel 1 goto :fail
+"%DOTNET%" build "%APP%" -f net48 -c Release -t:Rebuild --nologo
+set "RC=%errorlevel%"
+if not "%RC%"=="0" goto :fail
+"%DOTNET%" publish "%APP%" -f net48 -c Release --no-build -o "%SRC%" --nologo
+set "RC=%errorlevel%"
+if not "%RC%"=="0" goto :fail
 if not exist "%SRC%\x86\SQLite.Interop.dll" goto :nointerop
 if not exist "%SRC%\x64\SQLite.Interop.dll" goto :nointerop
 
 echo  [3/6] packing that folder into one exe...
-dotnet build "%APP%" -f net48 -c Release -t:Rebuild -p:Bundle=true -p:BundleSource="%SRC%" -o "%STAGE%" --nologo
-if errorlevel 1 goto :fail
+"%DOTNET%" build "%APP%" -f net48 -c Release -t:Rebuild -p:Bundle=true -p:BundleSource="%SRC%" -o "%STAGE%" --nologo
+set "RC=%errorlevel%"
+if not "%RC%"=="0" goto :fail
 if not exist "%STAGE%\IMenuInventory.exe" goto :nopack
 mkdir "%ONE%"
 copy /y "%STAGE%\IMenuInventory.exe" "%EXE%" >nul
-if errorlevel 1 goto :fail
+if not "%errorlevel%"=="0" goto :fail
 
 echo  [4/6] checking the exe carries every file, and that it is newer than the sources...
-dotnet run --project "%CHECK%" -c Release -- "%EXE%" "%SRC%" "%ROOT%."
-if errorlevel 1 goto :bundlebad
+"%DOTNET%" run --project "%CHECK%" -c Release -- "%EXE%" "%SRC%" "%ROOT%."
+set "RC=%errorlevel%"
+if not "%RC%"=="0" goto :bundlebad
 
 echo  [5/6] putting the intermediate build back to a plain compile...
 rem Both passes share obj\Release\net48, and MSBuild's up-to-date check looks at timestamps, not at
@@ -63,8 +71,9 @@ rem payload packed into it. One more rebuild leaves a plain compile behind, so b
 rem this file is correct too.
 call :wipe "%SRC%"
 call :wipe "%STAGE%"
-dotnet build "%APP%" -f net48 -c Release -t:Rebuild --nologo
-if errorlevel 1 goto :fail
+"%DOTNET%" build "%APP%" -f net48 -c Release -t:Rebuild --nologo
+set "RC=%errorlevel%"
+if not "%RC%"=="0" goto :fail
 
 echo  [6/6] reading the stamp off the exe...
 set "SHA=unknown"
@@ -102,5 +111,5 @@ exit /b 1
 
 :fail
 echo.
-echo ONE-FILE BUILD FAILED ^| a build step above returned an error
+echo ONE-FILE BUILD FAILED ^| a dotnet step above returned %RC% - the lines above say why
 exit /b 1

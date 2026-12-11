@@ -16,6 +16,18 @@ That publishes to `dist\IMenuInventory\IMenuInventory.exe`. It needs the .NET SD
 (`winget install Microsoft.DotNet.SDK.8`); Visual Studio is not needed because the project pulls
 `Microsoft.NETFramework.ReferenceAssemblies`.
 
+Both build scripts find the SDK themselves through `find-sdk.cmd`, which tries `PATH`, then
+`DOTNET_ROOT`, `%ProgramFiles%\dotnet`, `%LOCALAPPDATA%\Microsoft\dotnet` and
+`%ProgramFiles(x86)%\dotnet`, and only accepts a `dotnet` that can list an SDK with `--list-sdks`.
+A runtime host alone answers every command with "No .NET SDKs were found", so it is not enough for
+`where dotnet` to succeed. When no SDK is found the script prints what to install, where, and stops.
+
+Every dotnet step is checked for an exact zero exit code, not with `if errorlevel 1`: a .NET host
+that dies with an unhandled exception exits with a huge negative number, which reads as "less than
+one", and that is how a failed publish once printed Done over an exe from an hour earlier. The
+folder build empties `dist\IMenuInventory` before it publishes and prints the produced exe's own
+time, size and commit, so a stale file cannot pass for a new one.
+
 ## One file to send to someone
 
     .\build-onefile.cmd
