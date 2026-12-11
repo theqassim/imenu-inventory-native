@@ -791,7 +791,7 @@ class T
               "mobile panel: the panel draws the app's sign, from one rounded view of the row");
         Check(panel != null && panel.Contains("gap.Value < 0 ? Ui.BrBad") && panel.Contains("gap.Value > 0 ? Ui.BrAcc"),
               "mobile panel: a shortage is red and a surplus is the good colour");
-        Check(views.Contains("var diff = Math.Round(v - l.Expected, 3);"),
+        Check(views.Contains("var diff = Math.Round(v.Value - l.Expected, 3);"),
               "mobile panel: the count sheet uses the same sign, so الفرق means one thing in the app");
     }
 
@@ -976,6 +976,7 @@ class T
         DailyReportTests();
         ReportReconcilesTests();
         PhoneAdoptTests();
+        SheetCompoundTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }
@@ -1061,7 +1062,7 @@ class T
         if (views == null || sync == null) return;
         Check(sync.Contains("PhoneAdopt.Apply(s, fresh);") && sync.Contains("public Dictionary<string, double> Actuals"),
               "phone adopt: every stored or replaced day adopts its rows as it lands");
-        Check(views.Contains("var phone = PhoneDayFor(s, _date, saved);") && views.Contains("else if (fromPhone) tb.Text = phoneQty.ToString(\"0.###\");"),
+        Check(views.Contains("var phone = PhoneDayFor(s, _date, saved);") && views.Contains("else if (fromPhone) box.Text = phoneQty.ToString(\"0.###\");"),
               "phone adopt: the sheet's الفعلي field opens with the phone's number");
         var pick = Slice(views, "private ReceivedDay PhoneDayFor", "/// <summary>\n        /// The daily report, as a PDF");
         Check(pick != null && pick.Contains("if (_store != StoreKind.Restaurant) return null;"),
@@ -1105,6 +1106,48 @@ class T
               "phone adopt: the program's own وارد wins over the phone's once it has one");
         Check(Math.Abs(rice2.Expected - 7.65) < 1e-9,
               "phone adopt: المتوقع then follows the program, 5.65 + 2, leaving a real فرق against 19.3");
+    }
+
+
+    // No decimal point anywhere on the count sheet either. Every quantity cell prints the compound
+    // form he reads, and الفعلي is the same approved field the entry screens use: كجم and جرام, and a
+    // whole number only on a unit that cannot be split.
+    static void SheetCompoundTests()
+    {
+        var kg = new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000 };
+        var bundle = new Unit { Id = "u_rb", Name = "ربطة", SubPer = 0 };
+        Check(Qty.Format(21.5, kg) == "21 كجم + 500 جرام", "sheet: 21.5 كجم prints 21 كجم + 500 جرام");
+        Check(Qty.Format(19.3, kg) == "19 كجم + 300 جرام", "sheet: المتوقع 19.3 prints 19 كجم + 300 جرام");
+        Check(Qty.Format(-7.85, kg) == "-7 كجم + 850 جرام", "sheet: منصرف 7.85 prints -7 كجم + 850 جرام");
+        Check(Qty.Format(11.5, bundle) == "12 ربطة", "sheet: a fraction on a bundle prints whole");
+        Check(Qty.Format(0, kg) == "0 كجم", "sheet: zero still names its unit");
+
+        double v; string err;
+        Check(!Qty.TryParse("11.5", "", bundle, out v, out err) && err != null,
+              "sheet: the الفعلي field refuses a fraction on a unit with no smaller unit");
+        Check(Qty.TryParse("6", "750", kg, out v, out err) && Math.Abs(v - 6.75) < 1e-9,
+              "sheet: and reads 6 + 750 as 6.75 كجم");
+
+        var views = SourceFile("src", "IMenu.Inventory.App", "Views.cs");
+        var printing = SourceFile("src", "IMenu.Inventory.App", "Printing.cs");
+        var box = SourceFile("src", "IMenu.Inventory.App", "QtyBox.cs");
+        Check(views != null && printing != null && box != null, "sheet: the screen, the printer and the field are readable");
+        if (views == null || printing == null || box == null) return;
+        var grid = Slice(views, "var grid = V.Rows(\"الخامة\", \"افتتاحي\"", "host.Children.Add(grid);");
+        Check(grid != null && grid.Contains("var box = new QtyBox { Compact = true };") && grid.Contains("box.SetUnit(u);"),
+              "sheet: الفعلي is the approved quantity field, in its compact size");
+        Check(grid != null && grid.Contains("Qty.FormatRtl(l.Opening, u)") && grid.Contains("Qty.FormatRtl(l.Expected, u)")
+              && grid.Contains("Qty.FormatRtl(diff, u)") && !grid.Contains("InvMath.FmtNum"),
+              "sheet: every quantity on the row prints compound, and none of them is a plain number");
+        var rtl = Qty.FormatRtl(-7.85, kg);
+        Check(rtl.Contains("\u202A-7\u202C") && rtl.Contains("850"),
+              "sheet: a negative quantity pins its minus to its digits, so it cannot print as 7- كجم");
+        Check(Qty.FormatRtl(21.5, kg).Replace("\u202A", "").Replace("\u202C", "") == Qty.Format(21.5, kg),
+              "sheet: the protected form is the same words, only marked");
+        Check(box.Contains("public bool Compact") && box.Contains("_big.Width = _compact ? 42 : 64;"),
+              "sheet: the compact field is the same field, only narrower");
+        Check(printing.Contains("Qty.FormatRtl(l.Expected, u)") && printing.Contains("Qty.FormatRtl(actual.Value, u)"),
+              "sheet: the printed count sheet prints the same compound numbers as the screen");
     }
 
 }

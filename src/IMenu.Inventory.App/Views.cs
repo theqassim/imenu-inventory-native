@@ -490,42 +490,41 @@ namespace IMenu.Inventory.App
                 int i = 1;
                 foreach (var l in hits)
                 {
-                    var tb = new TextBox
-                    {
-                        Width = 90, HorizontalAlignment = HorizontalAlignment.Right,
-                        Background = Ui.BrBg2, Foreground = Ui.BrTxt, BorderBrush = Ui.BrLine,
-                        Padding = new Thickness(6, 4, 6, 4), FlowDirection = FlowDirection.LeftToRight
-                    };
+                    // Every number on this sheet is the compound form he reads: 21 كجم + 500 جرام, and a
+                    // whole number for a unit that cannot be split. الفعلي is the same approved field the
+                    // entry screens use, so it takes كجم and جرام and refuses a fraction on a piece.
+                    var u = InvMath.UnitOfMaterial(s, l.MaterialId);
+                    var box = new QtyBox { Compact = true };
+                    box.SetUnit(u);
                     var prior = saved?.Lines.FirstOrDefault(x => x.MaterialId == l.MaterialId);
                     double phoneQty = 0;
                     var fromPhone = phone != null && phone.Actuals != null && phone.Actuals.TryGetValue(l.MaterialId, out phoneQty);
                     string typed;
-                    if (_typed.TryGetValue(l.MaterialId, out typed) && typed.Trim().Length > 0) tb.Text = typed;
-                    else if (fromPhone) tb.Text = phoneQty.ToString("0.###");
-                    else if (prior != null && prior.Actual.HasValue) tb.Text = prior.Actual.Value.ToString("0.###");
-                    var diffCell = V.Cell("—", Ui.BrMute, true);
+                    if (_typed.TryGetValue(l.MaterialId, out typed) && typed.Trim().Length > 0) box.Text = typed;
+                    else if (fromPhone) box.Text = phoneQty.ToString("0.###");
+                    else if (prior != null && prior.Actual.HasValue) box.Text = prior.Actual.Value.ToString("0.###");
+                    var diffCell = V.Cell("—", Ui.BrMute, false);
                     Action sync = () =>
                     {
-                        _typed[l.MaterialId] = tb.Text;
-                        double v;
-                        if (double.TryParse(tb.Text, out v))
+                        _typed[l.MaterialId] = box.Text;
+                        var v = box.Value;
+                        if (v.HasValue)
                         {
-                            var diff = Math.Round(v - l.Expected, 3);
-                            diffCell.Text = (diff > 0 ? "+" : "") + InvMath.FmtNum(diff);
+                            var diff = Math.Round(v.Value - l.Expected, 3);
+                            diffCell.Text = Qty.FormatRtl(diff, u);
                             diffCell.Foreground = diff < 0 ? Ui.BrBad : diff > 0 ? Ui.BrAcc : Ui.BrMute;
                         }
                         else { diffCell.Text = "—"; diffCell.Foreground = Ui.BrMute; }
                     };
-                    tb.TextChanged += (a, b) => sync();
+                    box.Changed += (a, b) => sync();
                     V.AddRow(grid, i++,
                         V.Cell(l.Name, null, false, true),
-                        V.Cell(InvMath.FmtNum(l.Opening), null, true),
-                        V.Cell(l.Ins > 0 ? "+" + InvMath.FmtNum(l.Ins) : "—", Ui.BrAcc, true),
-                        V.Cell(l.Outs > 0 ? "-" + InvMath.FmtNum(l.Outs) : l.Outs < 0 ? "+" + InvMath.FmtNum(-l.Outs) : "—",
-                               l.Outs < 0 ? Ui.BrAcc : Ui.BrBad, true),
-                        V.Cell(l.Waste > 0 ? "-" + InvMath.FmtNum(l.Waste) : "—", Ui.BrWarn, true),
-                        V.Cell(InvMath.FmtNum(l.Expected), null, true, true),
-                        tb,
+                        V.Cell(Qty.FormatRtl(l.Opening, u), null, false),
+                        V.Cell(l.Ins != 0 ? Qty.FormatRtl(l.Ins, u) : "—", Ui.BrAcc, false),
+                        V.Cell(l.Outs != 0 ? Qty.FormatRtl(-l.Outs, u) : "—", l.Outs < 0 ? Ui.BrAcc : Ui.BrBad, false),
+                        V.Cell(l.Waste != 0 ? Qty.FormatRtl(-l.Waste, u) : "—", Ui.BrWarn, false),
+                        V.Cell(Qty.FormatRtl(l.Expected, u), null, false, true),
+                        box,
                         diffCell);
                     sync();
                 }

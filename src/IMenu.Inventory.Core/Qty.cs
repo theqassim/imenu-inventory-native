@@ -88,6 +88,30 @@ namespace IMenu.Inventory.Core
             return Math.Round(value, MidpointRounding.AwayFromZero);
         }
 
+        /// <summary>
+        /// The same words, with every number wrapped in an explicit left-to-right run. In an Arabic
+        /// paragraph a leading minus is a neutral character, so the engine puts it on the wrong side of
+        /// its digits and "-7 كجم" comes out looking like "7- كجم". The wrap pins the sign to its number.
+        /// </summary>
+        public static string FormatRtl(double value, Unit u)
+        {
+            var text = Format(value, u);
+            var sb = new System.Text.StringBuilder(text.Length + 16);
+            var i = 0;
+            while (i < text.Length)
+            {
+                var c = text[i];
+                var isNumber = c >= '0' && c <= '9';
+                var isSigned = c == '-' && i + 1 < text.Length && text[i + 1] >= '0' && text[i + 1] <= '9';
+                if (!isNumber && !isSigned) { sb.Append(c); i++; continue; }
+                var start = i;
+                if (isSigned) i++;
+                while (i < text.Length && text[i] >= '0' && text[i] <= '9') i++;
+                sb.Append('\u202A').Append(text, start, i - start).Append('\u202C');
+            }
+            return sb.ToString();
+        }
+
         /// <summary>"25 كجم + 222 جرام", the same wording the rest of the app prints.</summary>
         public static string Format(double value, Unit u)
         {

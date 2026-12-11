@@ -82,17 +82,18 @@ namespace IMenu.Inventory.App
                 var actual = prior != null && prior.Actual.HasValue ? prior.Actual.Value : (double?)null;
                 var diff = actual.HasValue ? InvMath.Round(actual.Value - l.Expected) : (double?)null;
                 var value = diff.HasValue ? InvMath.Round(diff.Value * (m != null ? m.Price : 0)) : (double?)null;
+                var u = InvMath.Unit(s, m == null ? null : m.UnitId);
                 rows.Add(new[]
                 {
                     l.Name,
                     InvMath.UnitLabel(s, m),
-                    InvMath.FmtNum(l.Opening),
-                    l.Ins > 0 ? InvMath.FmtNum(l.Ins) : "—",
-                    l.Outs > 0 ? InvMath.FmtNum(l.Outs) : l.Outs < 0 ? "+" + InvMath.FmtNum(-l.Outs) : "—",
-                    l.Waste > 0 ? InvMath.FmtNum(l.Waste) : "—",
-                    InvMath.FmtNum(l.Expected),
-                    blank || !actual.HasValue ? "" : InvMath.FmtNum(actual.Value),
-                    blank || !diff.HasValue ? "" : (diff.Value > 0 ? "+" : "") + InvMath.FmtNum(diff.Value),
+                    Qty.FormatRtl(l.Opening, u),
+                    l.Ins != 0 ? Qty.FormatRtl(l.Ins, u) : "—",
+                    l.Outs != 0 ? Qty.FormatRtl(-l.Outs, u) : "—",
+                    l.Waste != 0 ? Qty.FormatRtl(-l.Waste, u) : "—",
+                    Qty.FormatRtl(l.Expected, u),
+                    blank || !actual.HasValue ? "" : Qty.FormatRtl(actual.Value, u),
+                    blank || !diff.HasValue ? "" : Qty.FormatRtl(diff.Value, u),
                     blank || !value.HasValue ? "" : InvMath.FmtNum(value.Value)
                 });
             }

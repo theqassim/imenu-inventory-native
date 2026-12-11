@@ -22,6 +22,7 @@ namespace IMenu.Inventory.App
         private readonly TextBlock _note = Ui.T("", 11, Ui.BrAcc);
         private Unit _unit;
         private bool _quiet;
+        private bool _compact;
 
         /// <summary>Raised whenever the typed quantity changes, including after normalising on blur.</summary>
         public event EventHandler Changed;
@@ -31,11 +32,7 @@ namespace IMenu.Inventory.App
             Orientation = Orientation.Vertical;
 
             var fields = new StackPanel { Orientation = Orientation.Horizontal };
-            _big.Width = 64;
-            _small.Width = 52;
-            _bigUnit.Margin = new Thickness(6, 0, 0, 0);
-            _smallUnit.Margin = new Thickness(6, 0, 0, 0);
-            _plus.Margin = new Thickness(6, 0, 6, 0);
+            ApplyWidths();
             fields.Children.Add(_big);
             fields.Children.Add(_bigUnit);
             fields.Children.Add(_plus);
@@ -56,6 +53,25 @@ namespace IMenu.Inventory.App
         }
 
         public Unit Unit { get { return _unit; } }
+
+        /// <summary>
+        /// Narrower fields, for the one place a quantity is typed inside a table row. Same two parts,
+        /// same units, same rules: it is the same field, not a second kind of one.
+        /// </summary>
+        public bool Compact
+        {
+            get { return _compact; }
+            set { _compact = value; ApplyWidths(); }
+        }
+
+        private void ApplyWidths()
+        {
+            _big.Width = _compact ? 42 : 64;
+            _small.Width = _compact ? 36 : 52;
+            _bigUnit.Margin = new Thickness(_compact ? 4 : 6, 0, 0, 0);
+            _smallUnit.Margin = new Thickness(_compact ? 4 : 6, 0, 0, 0);
+            _plus.Margin = new Thickness(_compact ? 3 : 6, 0, _compact ? 3 : 6, 0);
+        }
 
         public void SetUnit(Unit u)
         {
