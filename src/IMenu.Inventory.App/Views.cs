@@ -461,7 +461,7 @@ namespace IMenu.Inventory.App
             root.Children.Add(bar);
             root.Children.Add(_notice);
 
-            if (s.Materials.Count == 0)
+            if (InvMath.Live(s).Count == 0)
             {
                 root.Children.Add(Ui.Card(Ui.T("لسه مفيش خامات — ضيف الخامات الأول من شاشة الخامات والوحدات", 13, Ui.BrMute)));
                 return root;
@@ -743,10 +743,10 @@ namespace IMenu.Inventory.App
             Action render = () =>
             {
                 host.Children.Clear();
-                var hits = s.Materials.Where(m => V.Hit(s, m, _q)).ToList();
+                var hits = s.Materials.Where(m => m != null && !m.Deleted && V.Hit(s, m, _q)).ToList();
                 count.Text = _q.Trim().Length == 0
-                    ? s.Materials.Count + " خامة في المصنع"
-                    : hits.Count + " من " + s.Materials.Count + " خامة";
+                    ? InvMath.Live(s).Count + " خامة في المصنع"
+                    : hits.Count + " من " + InvMath.Live(s).Count + " خامة";
                 if (hits.Count == 0)
                 {
                     host.Children.Add(Ui.T("مفيش خامة بالاسم ده — جرّب جزء من الاسم أو اسم الوحدة", 13, Ui.BrMute));
@@ -819,6 +819,9 @@ namespace IMenu.Inventory.App
             root.Children.Add(SummaryBand(s));
 
             var tableHost = new StackPanel();
+            // the محذوفة list lives under the table and is rebuilt with it: a safety net for a wrong
+            // delete, not a second home for materials - it is empty and invisible until something is deleted
+            var deletedHost = new StackPanel();
             Action render = () =>
             {
                 tableHost.Children.Clear();
@@ -838,10 +841,11 @@ namespace IMenu.Inventory.App
                     int i = 0;
                     foreach (var m in hits) tableHost.Children.Add(Row(s, m, i++));
                 }
-                var foot = Ui.T("عرض " + hits.Count + " من " + s.Materials.Count + " خامة · العلامة في الشريط هي حد التنبيه", 13, Ui.Role("footer legend"));
+                var foot = Ui.T("عرض " + hits.Count + " من " + InvMath.Live(s).Count + " خامة · العلامة في الشريط هي حد التنبيه", 13, Ui.Role("footer legend"));
                 foot.Margin = new Thickness(0, 16, 0, 0);
                 foot.TextAlignment = TextAlignment.Left;
                 tableHost.Children.Add(foot);
+                PaintDeleted(deletedHost);
             };
 
             var search = new SearchBox("ابحث باسم الخامة", 320);
@@ -876,7 +880,72 @@ namespace IMenu.Inventory.App
 
             render();
             root.Children.Add(tableHost);
+            root.Children.Add(deletedHost);
             return root;
+        }
+
+        /// <summary>
+        /// The محذوفة card: every deleted material with the way back. Nothing is drawn while there is
+        /// nothing deleted, so the screen looks exactly as approved on a normal day.
+        /// </summary>
+        private void PaintDeleted(StackPanel host)
+        {
+            host.Children.Clear();
+            var gone = InvMath.Deleted(V.S);
+            if (gone.Count == 0) return;
+
+            var card = new StackPanel();
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var titles = new StackPanel();
+            var t = Ui.T("محذوفة", 15, Ui.BrTxt, true);
+            titles.Children.Add(t);
+            var sub = Ui.T("مش في الشيت ومش في أي إجمالي · رجّعها لو اتحذفت بالغلط", 12, Ui.BrMute);
+            sub.Margin = new Thickness(0, 4, 0, 0);
+            titles.Children.Add(sub);
+            head.Children.Add(titles);
+            var count = Ui.Num(gone.Count.ToString(), 15, Ui.BrMute, false);
+            count.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetColumn(count, 1);
+            head.Children.Add(count);
+            card.Children.Add(head);
+
+            foreach (var m in gone)
+            {
+                var row = new Grid { Margin = new Thickness(0, 14, 0, 0) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var names = new StackPanel();
+                names.Children.Add(Ui.T(m.Name ?? "", 14, Ui.BrDim, true));
+                var bits = new List<string>();
+                if (!string.IsNullOrWhiteSpace(m.Section)) bits.Add(m.Section);
+                var unit = InvMath.UnitLabel(V.S, m);
+                if (!string.IsNullOrWhiteSpace(unit)) bits.Add(unit);
+                if (bits.Count > 0)
+                {
+                    var line = Ui.T(string.Join(" · ", bits.ToArray()), 12, Ui.BrMute);
+                    line.Margin = new Thickness(0, 3, 0, 0);
+                    names.Children.Add(line);
+                }
+                row.Children.Add(names);
+                var back = Icons.With("restore", "رجّع", false, (a, b) =>
+                {
+                    var r = MaterialAdmin.Restore(AppState.State, m.Id);
+                    if (!r.Ok) { AppState.Flash = string.IsNullOrEmpty(r.Refused) ? "مش عارف أرجّع الخامة" : r.Refused; return; }
+                    AppState.Save();
+                    AppState.Flash = "رجعت خامة " + r.Name;
+                    _win.Refresh();
+                }, true);
+                back.VerticalAlignment = VerticalAlignment.Center;
+                Grid.SetColumn(back, 1);
+                row.Children.Add(back);
+                card.Children.Add(row);
+            }
+
+            var box = Ui.Card(card);
+            box.Margin = new Thickness(0, 18, 0, 0);
+            host.Children.Add(box);
         }
 
         // ------------------------------------------------------------------ summary strip
@@ -1035,7 +1104,7 @@ namespace IMenu.Inventory.App
         }
 
         // ------------------------------------------------------------------ table
-        private static readonly double[] Cols = { 0, 250, 210, 150, 230 };
+        private static readonly double[] Cols = { 0, 250, 210, 150, 230, 44 };
 
         private static Grid Shell()
         {
@@ -1079,7 +1148,7 @@ namespace IMenu.Inventory.App
             return row;
         }
 
-        private static UIElement Row(InventoryState s, Material m, int index)
+        private UIElement Row(InventoryState s, Material m, int index)
         {
             var state = State(s, m);
             var rest = InvMath.Balance(s, m.Id, StoreKind.Restaurant);
@@ -1132,17 +1201,55 @@ namespace IMenu.Inventory.App
             Grid.SetColumn(status, 4);
             g.Children.Add(status);
 
+            // the row action: delete sits at the end of the row and only shows under the mouse, so the
+            // approved row keeps its shape and the way to remove a material is still one click away
+            var del = Icons.With("waste", "", false, (a, b) =>
+            {
+                if (MaterialDeleteDialog.Show(_win, s, m)) _win.Refresh();
+            }, true);
+            del.Opacity = 0;
+            del.Margin = new Thickness(8, 0, 0, 0);
+            del.VerticalAlignment = VerticalAlignment.Center;
+            del.HorizontalAlignment = HorizontalAlignment.Left;
+            del.ToolTip = "حذف الخامة";
+            Grid.SetColumn(del, 5);
+            g.Children.Add(del);
+
             var host = new Border
             {
                 BorderBrush = Ui.BrLine, BorderThickness = new Thickness(0, 0, 0, 1), Child = g,
-                Background = state == "low" ? Ui.LowRow() : Brushes.Transparent
+                Background = state == "low" ? Ui.LowRow() : Brushes.Transparent,
+                Cursor = System.Windows.Input.Cursors.Hand
             };
             if (state != "low")
             {
-                host.MouseEnter += (a, e) => host.Background = Ui.BrPanel2;
-                host.MouseLeave += (a, e) => host.Background = Brushes.Transparent;
+                host.MouseEnter += (a, e) => { host.Background = Ui.BrPanel2; del.Opacity = 1; };
+                host.MouseLeave += (a, e) => { host.Background = Brushes.Transparent; del.Opacity = 0; };
             }
+            else
+            {
+                host.MouseEnter += (a, e) => { del.Opacity = 1; };
+                host.MouseLeave += (a, e) => { del.Opacity = 0; };
+            }
+            // a click anywhere on the row opens the same تعديل خامة dialog, except a click on the trash
+            host.MouseLeftButtonUp += (a, e) =>
+            {
+                if (FromButton(e.OriginalSource)) return;
+                if (Entry.Material(_win, m.Id)) _win.Refresh();
+            };
             return host;
+        }
+
+        /// <summary>True when the click landed inside a button, so the row's own click stays out of it.</summary>
+        private static bool FromButton(object source)
+        {
+            var v = source as Visual;
+            while (v != null)
+            {
+                if (v is Button) return true;
+                v = VisualTreeHelper.GetParent(v) as Visual;
+            }
+            return false;
         }
 
         /// <summary>"25 كجم + 222 جرام" as the mockup draws it: number, small unit, then the remainder.</summary>

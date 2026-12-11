@@ -19,6 +19,8 @@ namespace IMenu.Inventory.Core
             public int Reactivated;
             public int Skipped;
             public int Duplicate;
+            /// <summary>Rows whose name belongs to a deleted material: known, and left alone on purpose.</summary>
+            public int Deleted;
             public List<string> CreatedNames = new List<string>();
         }
 
@@ -37,11 +39,14 @@ namespace IMenu.Inventory.Core
             day.PhoneRows.Clear();
 
             var byName = new Dictionary<string, Material>(StringComparer.Ordinal);
+            var tombstones = new HashSet<string>(StringComparer.Ordinal);
             foreach (var m in s.Materials)
             {
                 if (m == null) continue;
                 var k = Key(m.Name);
-                if (k.Length == 0 || byName.ContainsKey(k)) continue;
+                if (k.Length == 0) continue;
+                if (m.Deleted) { tombstones.Add(k); continue; }
+                if (byName.ContainsKey(k)) continue;
                 byName[k] = m;
             }
 
@@ -60,6 +65,13 @@ namespace IMenu.Inventory.Core
                 {
                     result.Matched++;
                     if (!m.Active) { m.Active = true; result.Reactivated++; }
+                }
+                else if (tombstones.Contains(k))
+                {
+                    // He deleted this material. The phone still counts it, and a sync must not put it
+                    // back: the name is recognised and the row is dropped, not created and not filled.
+                    result.Deleted++;
+                    continue;
                 }
                 else
                 {

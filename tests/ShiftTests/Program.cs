@@ -977,6 +977,7 @@ class T
         ReportReconcilesTests();
         PhoneAdoptTests();
         SheetCompoundTests();
+        MaterialDeleteTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }
@@ -985,6 +986,78 @@ class T
     // program has never heard of is created once, and a material only the program knows keeps its
     // empty الفعلي. Matching is the search's own folding, so a second sync of the same day updates
     // instead of creating a second copy of the same material.
+    // Deleting a material: it leaves the screen, the sheet and the totals for good, the phone can
+    // never create it again, and everything already saved keeps its name and its numbers.
+    static void MaterialDeleteTests()
+    {
+        var s = new InventoryState();
+        s.Units.Add(new Unit { Id = "u_kg", Name = "كجم", SubName = "جرام", SubPer = 1000, Builtin = true });
+        s.Units.Add(new Unit { Id = "u_pc", Name = "فرخة", SubPer = 0, Builtin = true });
+        s.Materials.Add(new Material { Id = "m_tom", Name = "توميه", UnitId = "u_kg", Price = 10, Active = true });
+        s.Materials.Add(new Material { Id = "m_rice", Name = "رز", UnitId = "u_kg", Price = 20, Active = true });
+
+        // a supply that gave the material a balance, and a saved count that carries its numbers
+        InvMath.Push(s, new Movement { Kind = "supply", MaterialId = "m_tom", Store = StoreKind.Factory, Qty = 10, Date = "2026-12-10" });
+        var day = new CountDay { Id = "c1", Date = "2026-12-10", StoreKey = "factory" };
+        day.Lines.Add(new CountRow { MaterialId = "m_tom", Name = "توميه", UnitLabel = "كجم", Opening = 10, Expected = 10, Actual = 9.5, Diff = -0.5, Counted = true });
+        s.CountRecords.Add(day);
+
+        var before = StockSummary.TotalValue(s);
+        var impact = MaterialAdmin.Impact(s, InvMath.Material(s, "m_tom"));
+        Check(impact.Movements == 1 && impact.Counts == 1, "delete impact counts the movement and the saved count");
+
+        var r = MaterialAdmin.Delete(s, "m_tom");
+        Check(r.Ok && r.Name == "توميه", "delete reports what it removed");
+
+        // gone from the sheet, the tabs, the totals and the low-stock list
+        Check(!InvMath.StocktakeLines(s, StoreKind.Factory, "2026-12-11").Any(x => x.MaterialId == "m_tom"), "deleted material leaves the daily sheet");
+        Check(!MaterialFilter.Apply(s, s.Materials, MaterialFilter.All, "").Any(x => x.Id == "m_tom"), "deleted material leaves the materials tabs");
+        Check(InvMath.Live(s).Count == 1, "live count drops by one");
+        Check(StockSummary.TotalValue(s) < before, "deleted material is out of the stock value");
+        Check(!InvMath.LowStock(s).Any(x => x.MaterialId == "m_tom"), "deleted material is out of low stock");
+
+        // nothing already saved changes shape
+        var saved = s.CountRecords[0].Lines[0];
+        Check(saved.Name == "توميه" && saved.Actual == 9.5 && saved.Diff == -0.5, "saved count keeps its numbers");
+        var still = InvMath.Material(s, "m_tom");
+        Check(still != null && still.Name == "توميه", "saved reference still resolves its name");
+        Check(InvMath.FmtQty(s, still, 9.5) == "9 كجم و500 جرام", "saved reference still prints in its unit");
+        Check(InvMath.Balance(s, "m_tom", StoreKind.Factory) == 10, "saved movement keeps its balance");
+
+        // the phone cannot bring it back, on this sync or the next
+        var received = new ReceivedDay
+        {
+            Date = "2026-12-11", DayKey = "2026-12-11", Shift = "صباحي", Rev = 1, Source = "wifi",
+            Rows = new List<SyncRow>
+            {
+                new SyncRow { Name = "توميه", Main = "كجم", Sub = "جرام", Per = 1000, Qty = 6.75 },
+                new SyncRow { Name = "بصل", Main = "كجم", Per = 1000, Qty = 3 }
+            }
+        };
+        var a1 = PhoneAdopt.Apply(s, received);
+        Check(a1.Deleted == 1 && a1.Created == 1, "a deleted name is skipped, a new name is still created");
+        Check(InvMath.Material(s, "m_tom").Deleted && !InvMath.Material(s, "m_tom").Active, "the deleted material stays deleted after a sync");
+        Check(!s.Materials.Any(m => m.Name == "توميه" && !m.Deleted), "no second توميه was created");
+        var a2 = PhoneAdopt.Apply(s, received);
+        Check(a2.Deleted == 1 && a2.Created == 0, "a re-sync of the same day does not resurrect it");
+        Check(InvMath.Live(s).Count == 2, "live count after the sync is the two live materials only");
+
+        // the way back
+        var restored = MaterialAdmin.Restore(s, "m_tom");
+        Check(restored.Ok && !InvMath.Material(s, "m_tom").Deleted && InvMath.Material(s, "m_tom").Active, "restore brings the material back");
+        Check(InvMath.StocktakeLines(s, StoreKind.Factory, "2026-12-11").Any(x => x.MaterialId == "m_tom"), "restored material is back on the sheet");
+        Check(InvMath.Material(s, "m_tom").Id == saved.MaterialId, "restored under the same id, so the saved count lines up again");
+
+        // a live material with the same folded name blocks the restore instead of duplicating it
+        s.Materials.Add(new Material { Id = "m_tom2", Name = "تومية", UnitId = "u_kg", Active = true });
+        MaterialAdmin.Delete(s, "m_tom");
+        var clash = MaterialAdmin.Restore(s, "m_tom");
+        Check(!clash.Ok && clash.Refused.Contains("تومية"), "restore refuses when a live material carries the same name");
+        var stone = MaterialAdmin.TombstoneFor(s, "توميه");
+        Check(stone != null && stone.Id == "m_tom" && stone.Deleted, "the tombstone is found by the folded name");
+        Check(MaterialAdmin.TombstoneFor(s, "تومية").Id == "m_tom", "a live material is never returned as a tombstone");
+    }
+
     static void PhoneAdoptTests()
     {
         var s = new InventoryState();

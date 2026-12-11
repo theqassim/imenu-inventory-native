@@ -106,7 +106,14 @@ namespace IMenu.Inventory.App
             {
                 var n = F.Val(name);
                 if (n.Length == 0) { sheet.Fail("اكتب اسم الخامة"); return; }
-                if (s.Materials.Any(m => m.Name == n && m.Id != (existing == null ? "" : existing.Id))) { sheet.Fail("فيه خامة بالاسم ده"); return; }
+                if (s.Materials.Any(m => m != null && !m.Deleted && m.Name == n && m.Id != (existing == null ? "" : existing.Id))) { sheet.Fail("فيه خامة بالاسم ده"); return; }
+                // a deleted material keeps its name as a tombstone: adding the same name again would put
+                // two rows under one folded name and make the sheet and the phone match ambiguous
+                if (existing == null)
+                {
+                    var stone = MaterialAdmin.TombstoneFor(s, n);
+                    if (stone != null) { sheet.Fail("فيه خامة محذوفة بالاسم ده — رجّعها من قايمة «محذوفة» تحت جدول الخامات بدل ما تضيفها تاني"); return; }
+                }
                 var m = existing;
                 if (m == null)
                 {
@@ -142,7 +149,7 @@ namespace IMenu.Inventory.App
         public static bool Supply(Window owner, string materialId = null)
         {
             var s = AppState.State;
-            if (s.Materials.Count == 0) { AppState.Flash = "ضيف الخامات الأول من شاشة الخامات والوحدات"; return false; }
+            if (InvMath.Live(s).Count == 0) { AppState.Flash = "ضيف الخامات الأول من شاشة الخامات والوحدات"; return false; }
 
             var sheet = new Sheet(owner, "توريد للمصنع", 780, 520, "اللي بيتورد بيتضاف لمخزن المصنع، ومنه بيتحول للمطعم");
             var rows = new StackPanel();
@@ -252,7 +259,7 @@ namespace IMenu.Inventory.App
         public static bool Transfer(Window owner, string materialId = null)
         {
             var s = AppState.State;
-            if (s.Materials.Count == 0) { AppState.Flash = "ضيف الخامات الأول"; return false; }
+            if (InvMath.Live(s).Count == 0) { AppState.Flash = "ضيف الخامات الأول"; return false; }
 
             var sheet = new Sheet(owner, "تحويل للمطعم", 720, 500, "كل تحويل بيتخصم من المصنع ويتضاف لمخزن المطعم في نفس اللحظة");
             var rows = new StackPanel();
@@ -351,7 +358,7 @@ namespace IMenu.Inventory.App
         public static bool Waste(Window owner, StoreKind store, string materialId = null)
         {
             var s = AppState.State;
-            if (s.Materials.Count == 0) { AppState.Flash = "ضيف الخامات الأول"; return false; }
+            if (InvMath.Live(s).Count == 0) { AppState.Flash = "ضيف الخامات الأول"; return false; }
 
             var sheet = new Sheet(owner, "هالك", 660, 500, "الهالك حركة لوحدها، وبيفضل منفصل عن العجز والزيادة في التقرير");
             var pick = new Picker();

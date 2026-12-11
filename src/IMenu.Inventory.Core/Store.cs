@@ -35,6 +35,15 @@ namespace IMenu.Inventory.Core
         public string Section { get; set; } = "";
         public bool Active { get; set; } = true;
 
+        /// <summary>
+        /// Deleted from the program by the user. The row stays in the list on purpose: a saved count,
+        /// a movement or a recipe that referenced it keeps resolving its name and its unit, so nothing
+        /// already saved changes shape when a material goes. A deleted row never reaches the sheet, a
+        /// picker, a total or the phone adoption - it only appears in the محذوفة list, where it can be
+        /// brought back.
+        /// </summary>
+        public bool Deleted { get; set; }
+
         public bool IsOperating => Kind == "operating";
     }
 
@@ -245,6 +254,12 @@ namespace IMenu.Inventory.Core
         }
 
         public static Material Material(InventoryState s, string id) => s.Materials.FirstOrDefault(m => m.Id == id);
+
+        /// <summary>The materials the program still works with: everything the user has not deleted.</summary>
+        public static List<Material> Live(InventoryState s) => s.Materials.Where(m => m != null && !m.Deleted).ToList();
+
+        /// <summary>The tombstones, newest last, as the محذوفة list shows them.</summary>
+        public static List<Material> Deleted(InventoryState s) => s.Materials.Where(m => m != null && m.Deleted).ToList();
         public static Unit Unit(InventoryState s, string id) => s.Units.FirstOrDefault(u => u.Id == id) ?? s.Units.FirstOrDefault();
 
         /// <summary>
@@ -304,7 +319,7 @@ namespace IMenu.Inventory.Core
 
         /// <summary>What a prep recipe can produce: the operating materials. Empty means no recipe can be made yet.</summary>
         public static List<Material> OperatingMaterials(InventoryState s)
-            => s.Materials.Where(m => m.IsOperating).ToList();
+            => s.Materials.Where(m => m.IsOperating && !m.Deleted).ToList();
 
         public static string UnitLabel(InventoryState s, Material m)
         {
@@ -363,7 +378,7 @@ namespace IMenu.Inventory.Core
         }
 
         public static double StoreValue(InventoryState s, StoreKind store)
-            => Round(s.Materials.Sum(m => Math.Max(0, Balance(s, m.Id, store)) * m.Price));
+            => Round(s.Materials.Where(m => m != null && !m.Deleted).Sum(m => Math.Max(0, Balance(s, m.Id, store)) * m.Price));
 
         public static void Push(InventoryState s, Movement mv)
         {
@@ -563,7 +578,7 @@ namespace IMenu.Inventory.Core
             var span = Span(s, shiftIds);
             var scoped = span.Any;
             var list = new List<CountRow>();
-            foreach (var m in s.Materials.Where(x => x.Active))
+            foreach (var m in s.Materials.Where(x => x.Active && !x.Deleted))
             {
                 var opening = Round(BalanceBefore(s, m.Id, store, date) + CountedBefore(s, m.Id, store, date, ignoreCountRef));
                 var d = scoped ? NetOnShifts(s, m.Id, store, date, span) : NetOn(s, m.Id, store, date);
@@ -854,7 +869,7 @@ namespace IMenu.Inventory.Core
             {
                 var rows = new List<CountRow>();
                 double value = 0, wasteValue = 0;
-                foreach (var m in s.Materials)
+                foreach (var m in s.Materials.Where(x => x != null && !x.Deleted))
                 {
                     var qty = BalanceBefore(s, m.Id, store, firstNext);
                     var waste = s.Movements.Where(x => x.Kind == "waste" && x.MaterialId == m.Id && x.Store == store && x.Date.StartsWith(month)).Sum(x => Math.Abs(x.Qty));
@@ -882,7 +897,7 @@ namespace IMenu.Inventory.Core
         public static List<LowItem> LowStock(InventoryState s)
         {
             var list = new List<LowItem>();
-            foreach (var m in s.Materials)
+            foreach (var m in s.Materials.Where(x => x != null && !x.Deleted))
             {
                 if (m.Alert <= 0) continue;
                 foreach (var store in new[] { StoreKind.Factory, StoreKind.Restaurant })

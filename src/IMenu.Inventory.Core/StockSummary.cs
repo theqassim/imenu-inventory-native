@@ -32,7 +32,7 @@ namespace IMenu.Inventory.Core
 
         public static string LowText(InventoryState s) => LowCount(s).ToString();
 
-        public static string LowNote(InventoryState s) => "من أصل " + s.Materials.Count + " خامة";
+        public static string LowNote(InventoryState s) => "من أصل " + InvMath.Live(s).Count + " خامة";
 
         public static string Currency(InventoryState s) => s.Settings.Currency;
     }

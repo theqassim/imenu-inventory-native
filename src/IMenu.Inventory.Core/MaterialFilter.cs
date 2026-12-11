@@ -43,11 +43,12 @@ namespace IMenu.Inventory.Core
             return InvMath.SearchHit(text, query);
         }
 
-        /// <summary>The tab and the search box are applied together, never one over the other.</summary>
+        /// <summary>The tab and the search box are applied together, never one over the other.
+        /// A deleted material is not in any of the tabs: it left the program.</summary>
         public static List<Material> Apply(InventoryState s, IEnumerable<Material> source, string tab, string query)
-            => source.Where(m => InTab(s, m, tab) && Matches(s, m, query)).ToList();
+            => source.Where(m => m != null && !m.Deleted && InTab(s, m, tab) && Matches(s, m, query)).ToList();
 
         public static int Count(InventoryState s, IEnumerable<Material> source, string tab)
-            => source.Count(m => InTab(s, m, tab));
+            => source.Count(m => m != null && !m.Deleted && InTab(s, m, tab));
     }
 }
