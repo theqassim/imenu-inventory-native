@@ -30,6 +30,8 @@ namespace IMenu.Inventory.App
         private static readonly Brush InkDim = Ui.Token("printInkDim");
         private static readonly Brush Rule = new SolidColorBrush(Color.FromRgb(0x9C, 0xA3, 0xAB));
         private static readonly Brush HeadBg = new SolidColorBrush(Color.FromRgb(0xEE, 0xF1, 0xF5));
+        // the one red on a printed sheet: a negative المبيع, which is a shortage
+        private static readonly Brush PrintBad = new SolidColorBrush(Color.FromRgb(0xB8, 0x33, 0x1F));
         private static readonly Brush FootBg = new SolidColorBrush(Color.FromRgb(0xF7, 0xF9, 0xFB));
 
         private static TextBlock T(string text, double size, Brush brush, bool bold = false, bool num = false)
@@ -50,14 +52,15 @@ namespace IMenu.Inventory.App
             return t;
         }
 
-        private static Border Cell(UIElement child, bool head, bool last)
+        private static Border Cell(UIElement child, bool head, bool last, bool compact = false)
         {
+            var vpad = head ? (compact ? 4 : 6) : (compact ? 3 : 5);
             return new Border
             {
                 Background = head ? HeadBg : Brushes.Transparent,
                 BorderBrush = Rule,
                 BorderThickness = new Thickness(last ? 0 : 0.7, 0, 0, 0.7),
-                Padding = new Thickness(5, head ? 6 : 5, 5, head ? 6 : 5),
+                Padding = new Thickness(5, vpad, 5, vpad),
                 Child = child
             };
         }
@@ -180,12 +183,49 @@ namespace IMenu.Inventory.App
             return pages;
         }
 
+        /// <summary>
+        /// The daily report: the day exactly as the phone sent it, printed in the app's own words.
+        /// المبيع is the phone's own difference and it stays negative when he counted more than the
+        /// books expected - that negative is the shortage he chose to keep, so nothing clamps it and
+        /// there is no زيادة column. Units that cannot be split print whole numbers (DailyReport.Num).
+        /// </summary>
+        public static List<UIElement> DailyReportPages(InventoryState s, ReceivedDay day, StoreKind store)
+        {
+            var lines = DailyReport.Lines(day);
+            var rows = new List<string[]>();
+            foreach (var l in lines)
+            {
+                rows.Add(new[]
+                {
+                    l.Name,
+                    DailyReport.Num(l, l.Opening),
+                    DailyReport.Num(l, l.Added),
+                    DailyReport.Num(l, l.Waste),
+                    DailyReport.Num(l, l.Counted),
+                    DailyReport.Num(l, l.Sold)
+                });
+            }
+            // no unit column: every quantity now carries its unit inside the number
+            var headers = new[] { "الخامة", "الافتتاحي", "وارد", "هالك", "العد", "المبيع" };
+            var widths = new[] { 2.0, 1.3, 1.2, 1.0, 1.3, 1.35 };
+            var title = "تقرير الجرد اليومي — " + (store == StoreKind.Factory ? "المصنع" : "المطعم") +
+                        " — " + DailyReport.DateLabel(day);
+            Func<int, int, string, Brush> ink = (r, c, text) =>
+                c == 5 && !string.IsNullOrEmpty(text) && text.StartsWith("-", StringComparison.Ordinal) ? PrintBad : null;
+            return TablePages(title, DailyReport.Subtitle(day), headers, widths, rows,
+                DailyReport.Totals(day),
+                "نظام الجرد المرتبط بالكاشير • الكميات بالوحدة المكتوبة في عمود الوحدة • المبيع = الافتتاحي + وارد − هالك − العد",
+                DailyReport.Notes(day), "ملاحظات الجرد من الموبايل", ink, true, false, 34, 45);
+        }
+
         // ------------------------------------------------------------------ generic table pages
         private static List<UIElement> TablePages(string docTitle, string subtitle, string[] headers, double[] widths,
-                                                 List<string[]> rows, List<string> totals, string footNote)
+                                                 List<string[]> rows, List<string> totals, string footNote,
+                                                 List<string> notes = null, string notesTitle = null,
+                                                 Func<int, int, string, Brush> ink = null, bool compact = false,
+                                                 bool numLtr = true, int firstCap = 22, int restCap = 31)
         {
             var pages = new List<UIElement>();
-            int firstCap = 22, restCap = 31;
             int pageCount = EstimatePages(rows.Count, firstCap, restCap);
             int index = 0;
             int pageNo = 1;
@@ -193,9 +233,11 @@ namespace IMenu.Inventory.App
             {
                 int cap = pageNo == 1 ? firstCap : restCap;
                 var chunk = rows.Skip(index).Take(cap).ToList();
+                int offset = index;
                 index += chunk.Count;
                 bool last = index >= rows.Count;
-                pages.Add(Page(docTitle, subtitle, headers, widths, chunk, last ? totals : null, last ? footNote : null, pageNo, pageCount));
+                pages.Add(Page(docTitle, subtitle, headers, widths, chunk, last ? totals : null, last ? footNote : null,
+                               pageNo, pageCount, last ? notes : null, notesTitle, ink, offset, compact, numLtr));
                 if (last) break;
                 pageNo++;
             }
@@ -210,7 +252,9 @@ namespace IMenu.Inventory.App
         }
 
         private static UIElement Page(string docTitle, string subtitle, string[] headers, double[] widths,
-                                      List<string[]> chunk, List<string> totals, string footNote, int pageNo, int pageCount)
+                                      List<string[]> chunk, List<string> totals, string footNote, int pageNo, int pageCount,
+                                      List<string> notes, string notesTitle, Func<int, int, string, Brush> ink,
+                                      int rowOffset, bool compact, bool numLtr)
         {
             var s = AppState.State;
             var root = new Grid { Background = Brushes.White, Width = PageW, Height = PageH, FlowDirection = FlowDirection.RightToLeft };
@@ -256,7 +300,7 @@ namespace IMenu.Inventory.App
 
             for (int c = 0; c < headers.Length; c++)
             {
-                var cell = Cell(T(headers[c], 10.5, Ink, true), true, c == headers.Length - 1);
+                var cell = Cell(T(headers[c], 10.5, Ink, true), true, c == headers.Length - 1, compact);
                 Grid.SetRow(cell, 0);
                 Grid.SetColumn(cell, c);
                 table.Children.Add(cell);
@@ -267,8 +311,11 @@ namespace IMenu.Inventory.App
                 for (int c = 0; c < headers.Length; c++)
                 {
                     var text = c < row.Length ? row[c] : "";
-                    var isNum = c >= 2;
-                    var cell = Cell(T(text, 10.5, Ink, c == 0, isNum), false, c == headers.Length - 1);
+                    // a compound quantity ("6 كجم و750 جرام") is Arabic text with numbers inside it, so
+                    // it reads right to left; forcing it left to right would print جرام first
+                    var isNum = c >= 2 && numLtr;
+                    var brush = ink != null ? ink(rowOffset + r, c, text) : null;
+                    var cell = Cell(T(text, 10.5, brush ?? Ink, c == 0, isNum), false, c == headers.Length - 1, compact);
                     Grid.SetRow(cell, r + 1);
                     Grid.SetColumn(cell, c);
                     table.Children.Add(cell);
@@ -299,6 +346,23 @@ namespace IMenu.Inventory.App
                 Grid.SetColumn(box, 1);
                 tot.Children.Add(box);
                 bottom.Children.Add(tot);
+            }
+            if (notes != null && notes.Count > 0)
+            {
+                var noteBox = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
+                if (!string.IsNullOrEmpty(notesTitle))
+                {
+                    var h = T(notesTitle, 10.5, InkDim, true);
+                    h.Margin = new Thickness(0, 0, 0, 3);
+                    noteBox.Children.Add(h);
+                }
+                foreach (var line in notes)
+                {
+                    var t = T(line, 10.5, Ink);
+                    t.Margin = new Thickness(0, 1, 0, 1);
+                    noteBox.Children.Add(t);
+                }
+                bottom.Children.Add(noteBox);
             }
             var sig = new Grid { Margin = new Thickness(0, 34, 0, 6) };
             var labels = new[] { "توقيع المسؤول", "توقيع الكاشير", "التاريخ" };

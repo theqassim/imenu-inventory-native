@@ -27,7 +27,9 @@ class T
         Check(!Qty.TryParse("abc", "", kg, out v, out err) && err != null, "qty: letters are refused");
         Check(!Qty.TryParse("-3", "", kg, out v, out err) && err != null, "qty: negative is refused");
         Check(!Qty.TryParse("1", "2.5", kg, out v, out err) && err != null, "qty: the small part must be whole");
-        Check(Qty.TryParse("2.25", "", pc, out v, out err) && Math.Abs(v - 2.25) < 1e-9, "qty: a unit with no sub unit keeps decimals");
+        // reversed on his approval: a unit with no sub unit takes whole numbers only now, and says why
+        Check(!Qty.TryParse("2.25", "", pc, out v, out err) && err != null, "qty: a unit with no sub unit refuses a fraction");
+        Check(Qty.TryParse("2", "", pc, out v, out err) && Math.Abs(v - 2) < 1e-9, "qty: a unit with no sub unit takes a whole number");
         double big, sub;
         Qty.Split(25.222, kg, out big, out sub);
         Check(big == 25 && sub == 222, "qty: splits back to 25 + 222");
@@ -785,12 +787,143 @@ class T
         Check(views != null, "mobile panel: the screen's source is readable");
         if (views == null) return;
         var panel = Slice(views, "foreach (var row in day.Rows)", "stack.Children.Add(grid);");
-        Check(panel != null && panel.Contains("var diff = row.Surplus;") && !panel.Contains("row.Diff"),
-              "mobile panel: the panel draws the app's sign, not the phone's");
-        Check(panel != null && panel.Contains("diff.Value < 0 ? Ui.BrBad") && panel.Contains("diff.Value > 0 ? Ui.BrAcc"),
+        Check(panel != null && panel.Contains("DailyReport.Show(row)") && !panel.Contains("row.Diff"),
+              "mobile panel: the panel draws the app's sign, from one rounded view of the row");
+        Check(panel != null && panel.Contains("gap.Value < 0 ? Ui.BrBad") && panel.Contains("gap.Value > 0 ? Ui.BrAcc"),
               "mobile panel: a shortage is red and a surplus is the good colour");
         Check(views.Contains("var diff = Math.Round(v - l.Expected, 3);"),
               "mobile panel: the count sheet uses the same sign, so الفرق means one thing in the app");
+    }
+
+    // A unit with no smaller unit cannot be split. He approved the guard after seeing 11.5 ربطة and
+    // 1.5 فرخة on the report: refused where the quantity is typed, and never printed as a fraction after.
+    static void PieceGuardTests()
+    {
+        var piece = new Unit { Name = "قطعة", SubPer = 0 };
+        var chicken = new Unit { Name = "فرخة", SubPer = 0 };
+        var kg = new Unit { Name = "كجم", SubName = "جرام", SubPer = 1000 };
+
+        double v; string err;
+        Check(!Qty.TryParse("11.5", "", piece, out v, out err) && err != null && err.Contains("مش بتتقسم"),
+              "piece guard: 11.5 قطعة is refused, with a reason he can read");
+        Check(Qty.TryParse("12", "", piece, out v, out err) && Math.Abs(v - 12) < 1e-9,
+              "piece guard: a whole number still goes through");
+        Check(Qty.TryParse("6", "750", kg, out v, out err) && Math.Abs(v - 6.75) < 1e-9,
+              "piece guard: a unit that has a smaller unit still takes 6 + 750");
+        Check(Qty.Format(11.5, piece) == "12 قطعة", "piece guard: a stored fraction prints whole, 11.5 as 12");
+        Check(Qty.Format(0.5, chicken) == "1 فرخة", "piece guard: half a chicken prints 1, never 0");
+        Check(Qty.Format(6.75, kg) == "6 كجم + 750 جرام", "piece guard: كجم keeps its two parts");
+        double big, sub;
+        Qty.Split(11.5, piece, out big, out sub);
+        Check(Math.Abs(big - 12) < 1e-9 && sub == 0, "piece guard: the field loads a stored fraction as a whole number");
+    }
+
+    // The daily report is the phone's day in the app's words: الافتتاحي is the phone's قبل, المبيع is
+    // its own difference kept negative for a shortage, and the notes are shown, never parsed into هالك.
+    static void DailyReportTests()
+    {
+        var day = new ReceivedDay
+        {
+            Date = "2026-12-11", DayKey = "2026-12-11", Shift = "صباحي", RowsCount = 3, QtyRows = 2,
+            Source = "wifi", Rev = 3,
+            Notes = "هالك 600 جرام شاورما فراخ\nفرخة و وركين فراخ شواية مستوي",
+            Rows = new List<SyncRow>
+            {
+                new SyncRow { Name = "رز", Unit = "كجم", Per = 1000, Prev = 5.65, Added = 21.5, Qty = 19.3 },
+                new SyncRow { Name = "فرنسي", Unit = "قطعة", Per = 0, Prev = 0, Qty = 9 },
+                new SyncRow { Name = "سيخ شاورما فراخ", Unit = "كجم", Per = 1000, Prev = 21.5, Qty = 14.9, Waste = 0.6 }
+            }
+        };
+        var lines = DailyReport.Lines(day);
+        Check(lines.Count == 3, "daily report: one line per phone row");
+        Check(Math.Abs(lines[0].Opening.Value - 5.65) < 1e-9, "daily report: الافتتاحي is the phone's قبل");
+        Check(Math.Abs(lines[0].Sold.Value - 7.85) < 1e-9 && !lines[0].Shortage, "daily report: رز sold 7.85 and is not a shortage");
+        Check(Math.Abs(lines[1].Sold.Value + 9) < 1e-9 && lines[1].Shortage, "daily report: فرنسي is -9, a shortage");
+        // no decimal point anywhere, in any unit: the compound form is the only form he wants
+        Check(DailyReport.QtyText("كجم", "جرام", 1000, 6.75) == "6 كجم و750 جرام", "daily report: 6.75 كجم prints 6 كجم و750 جرام");
+        Check(DailyReport.QtyText("كجم", "جرام", 1000, -0.15) == "-150 جرام", "daily report: a small negative is 150 جرام, not 0.15 كجم");
+        Check(DailyReport.QtyText("كجم", "جرام", 1000, -1.6) == "-1 كجم و600 جرام", "daily report: -1.6 كجم keeps its minus and both parts");
+        Check(DailyReport.QtyText("كجم", "جرام", 1000, 19.3) == "19 كجم و300 جرام", "daily report: 19.3 كجم prints both parts");
+        Check(DailyReport.QtyText("قطعة", "", 1, 176) == "176 قطعة", "daily report: a whole unit prints an integer and its name");
+        Check(DailyReport.QtyText("كيس", "", 1, 16) == "16 كيس", "daily report: 16 كيس");
+        Check(DailyReport.QtyText("ربطة", "", 1, 11.5) == "12 ربطة", "daily report: a stored fraction on a whole unit prints whole");
+        Check(DailyReport.QtyText("", "", 1, 176) == "176", "daily report: no unit name prints the number alone");
+        var every = new[] { DailyReport.QtyText("كجم", "جرام", 1000, 6.75), DailyReport.QtyText("قطعة", "", 1, 176),
+                            DailyReport.QtyText("كجم", "جرام", 1000, -0.15), DailyReport.QtyText("فرخة", "", 1, 1.5) };
+        Check(every.All(t => t.IndexOf('.') < 0), "daily report: not one printed quantity carries a decimal point");
+        Check(DailyReport.Num((DailyReport.Line)null, 5) == "—", "daily report: nothing counted prints a dash");
+        Check(DailyReport.Num(lines[1], lines[1].Sold) == "-9 قطعة", "daily report: a negative sold figure keeps its minus");
+        var totals = DailyReport.Totals(day);
+        Check(totals[0] == "بنود الجرد: 3" && totals.Contains("بنود المبيع فيها سالب: 1"),
+              "daily report: the totals count the negative rows");
+        var notes = DailyReport.Notes(day);
+        Check(notes.Count == 2 && notes[0] == "هالك 600 جرام شاورما فراخ",
+              "daily report: the phone's notes stay as he wrote them");
+        Check(DailyReport.DateLabel(day) == "11/12/2026", "daily report: the date prints the way the page writes it");
+
+        var printing = SourceFile("src", "IMenu.Inventory.App", "Printing.cs");
+        var views = SourceFile("src", "IMenu.Inventory.App", "Views.cs");
+        Check(printing != null && views != null, "daily report: the screen and the printer sources are readable");
+        if (printing == null || views == null) return;
+        var rep = Slice(printing, "public static List<UIElement> DailyReportPages",
+                        "// ------------------------------------------------------------------ generic table pages");
+        Check(rep != null && rep.Contains("\"المبيع\"") && !rep.Contains("\"الفرق\""),
+              "daily report: the page prints المبيع once, with no الفرق column");
+        Check(rep != null && !rep.Contains("\"الوحدة\""),
+              "daily report: no unit column, because every quantity carries its unit");
+        Check(rep != null && rep.Contains("PrintBad") && rep.Contains("StartsWith(\"-\""),
+              "daily report: a negative المبيع is printed in the shortage red");
+        Check(views.Contains("تقرير اليوم PDF") && views.Contains("طباعة التقرير"),
+              "daily report: the phone panel offers the report as a file and to the printer");
+    }
+
+    // The printed page has to add up. Each of the four inputs is rounded once, to a step the page can
+    // print, and المبيع is computed from those rounded numbers - so الافتتاحي + وارد - هالك - العد =
+    // المبيع holds on every row he reads. Row 33 read 2 / 2 / 1 before this and did not.
+    static void ReportReconcilesTests()
+    {
+        var chicken = new SyncRow { Name = "فراخ شواية مستوي", Unit = "فرخة", Per = 1, Prev = 2, Qty = 1.5 };
+        var line = DailyReport.Show(chicken);
+        Check(line.Counted.Value == 2 && line.Opening.Value == 2, "report adds up: 1.5 فرخة is rounded once, to 2");
+        Check(line.Sold.Value == 0, "report adds up: 2 counted against 2 opening is 0 sold, not 1");
+        Check(DailyReport.Num(line, line.Sold) == "0", "report adds up: and it prints a plain 0");
+
+        var kg = new SyncRow { Name = "رز", Unit = "كجم", Main = "كجم", Sub = "جرام", Per = 1000, Prev = 5.65, Added = 21.5, Qty = 19.3 };
+        var l2 = DailyReport.Show(kg);
+        Check(Math.Abs(l2.Sold.Value - 7.85) < 1e-9, "report adds up: a gram-exact row keeps its 7.85");
+        Check(DailyReport.Num(l2, l2.Sold) == "7 كجم و850 جرام", "report adds up: and prints both parts");
+
+        var tricky = new[]
+        {
+            new SyncRow { Per = 1, Prev = 1.5, Qty = 0.4 },
+            new SyncRow { Per = 1, Prev = 2.5, Qty = 2.5 },
+            new SyncRow { Per = 1, Prev = 0, Added = 0, Waste = 0, Qty = 1.5 },
+            new SyncRow { Per = 1000, Main = "كجم", Sub = "جرام", Prev = 0.0004, Qty = 1.9999 },
+            new SyncRow { Per = 1000, Main = "كجم", Sub = "جرام", Prev = 12.3456, Added = 0.0004, Waste = 0.0005, Qty = 3.3333 },
+            new SyncRow { Per = 24, Main = "كرتونة", Sub = "قطعة", Prev = 1.0 / 3, Qty = 0.5 },
+            new SyncRow { Per = 1000, Main = "كجم", Sub = "جرام", Prev = 6.9999999, Qty = 0.0000001 }
+        };
+        var sums = true;
+        var steps = true;
+        foreach (var r in tricky)
+        {
+            var l = DailyReport.Show(r);
+            var sum = (l.Opening ?? 0) + (l.Added ?? 0) - (l.Waste ?? 0) - (l.Counted ?? 0);
+            if (Math.Abs(sum - (l.Sold ?? 0)) > 1e-9) sums = false;
+            foreach (var v in new[] { l.Opening, l.Added, l.Waste, l.Counted, l.Sold })
+            {
+                if (!v.HasValue) continue;
+                var step = Math.Max(r.Per, 1);
+                if (Math.Abs(v.Value * step - Math.Round(v.Value * step)) > 1e-6) steps = false;
+            }
+        }
+        Check(sums, "report adds up: the four inputs and المبيع reconcile on every awkward row");
+        Check(steps, "report adds up: every printed quantity lands on a step the page can print");
+        Check(DailyReport.PrintRounded(1.9999, 1000) == 2 && DailyReport.PrintRounded(0.0004, 1000) == 0,
+              "report adds up: the gram step rounds both ways as it should");
+        Check(DailyReport.Num(DailyReport.Show(new SyncRow { Per = 1000, Main = "كجم", Sub = "جرام", Prev = 6.9999999 }),
+                              DailyReport.Show(new SyncRow { Per = 1000, Main = "كجم", Sub = "جرام", Prev = 6.9999999 }).Opening) == "7 كجم",
+              "report adds up: 6.9999999 كجم prints as 7 كجم, not as 6 كجم و1000 جرام");
     }
 
     static void Main()
@@ -839,6 +972,9 @@ class T
         StoreCardLayoutTests();
         ArticleSearchTests();
         ReceivedDiffTests();
+        PieceGuardTests();
+        DailyReportTests();
+        ReportReconcilesTests();
         Console.WriteLine(fails == 0 ? "ALL PASS" : fails + " FAILED");
         Environment.Exit(fails);
     }

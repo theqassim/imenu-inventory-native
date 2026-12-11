@@ -49,6 +49,14 @@ namespace IMenu.Inventory.Core
             }
             else
             {
+                // A unit with no smaller unit cannot be split: half a bundle, a third of a chicken or
+                // 0.2 of a bag is a typo, not a quantity. Refused here, at the one gate every quantity
+                // in the app passes through, so no screen can save one.
+                if (u != null && Math.Abs(b - Math.Round(b)) > 1e-6)
+                {
+                    error = "الوحدة دي مش بتتقسم — اكتب عدد صحيح";
+                    return false;
+                }
                 value = InvMath.Round(b);
             }
             return true;
@@ -66,9 +74,18 @@ namespace IMenu.Inventory.Core
             }
             else
             {
-                big = n;
+                big = ToWhole(n);
                 sub = 0;
             }
+        }
+
+        /// <summary>
+        /// Rounds to a whole unit, away from zero: 11.5 becomes 12 and 0.5 becomes 1, never 0, because
+        /// showing zero for something that exists is the worse lie of the two.
+        /// </summary>
+        public static double ToWhole(double value)
+        {
+            return Math.Round(value, MidpointRounding.AwayFromZero);
         }
 
         /// <summary>"25 كجم + 222 جرام", the same wording the rest of the app prints.</summary>
@@ -87,7 +104,8 @@ namespace IMenu.Inventory.Core
                 if (sub > 0) return sign + sub.ToString("0") + " " + u.SubName;
                 return "0 " + u.Name;
             }
-            return sign + (Math.Abs(n - Math.Round(n)) < 0.001 ? Math.Round(n).ToString("0") : n.ToString("0.###")) + " " + u.Name;
+            // a unit that cannot be split never shows a fraction: 11.5 ربطة prints as 12 ربطة
+            return sign + ToWhole(n).ToString("0") + " " + u.Name;
         }
     }
 }

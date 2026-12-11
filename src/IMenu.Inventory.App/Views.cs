@@ -573,22 +573,56 @@ namespace IMenu.Inventory.App
                 {
                     // counted - expected, the same sign as every other الفرق in the app: a shortage is
                     // negative and red. The phone's own Diff is the other way round, so it is not drawn.
-                    var diff = row.Surplus;
+                    var shown = DailyReport.Show(row);
+                    var gap = shown.Sold.HasValue ? -shown.Sold.Value : (double?)null;
                     V.AddRow(grid, i++,
                         V.Cell(row.Name, null, false, true),
-                        V.Cell(row.Qty.HasValue ? InvMath.FmtNum(row.Qty.Value) : "—", null, true),
-                        V.Cell(row.Added.HasValue && row.Added.Value != 0 ? "+" + InvMath.FmtNum(row.Added.Value) : "—", Ui.BrAcc, true),
-                        V.Cell(row.Waste.HasValue && row.Waste.Value != 0 ? "-" + InvMath.FmtNum(row.Waste.Value) : "—", Ui.BrWarn, true),
-                        V.Cell(row.Prev.HasValue ? InvMath.FmtNum(row.Prev.Value) : "—", null, true),
-                        V.Cell(diff.HasValue ? (diff.Value > 0 ? "+" : "") + InvMath.FmtNum(diff.Value) : "—",
-                               diff.HasValue && diff.Value < 0 ? Ui.BrBad : diff.HasValue && diff.Value > 0 ? Ui.BrAcc : Ui.BrMute, true));
+                        // every quantity in his own compound form, no decimal point anywhere, rounded once
+                        // so the row adds up on screen exactly as it does on the printed page
+                        V.Cell(DailyReport.Num(shown, shown.Counted), null, true),
+                        V.Cell(shown.Added.HasValue && shown.Added.Value != 0 ? DailyReport.Num(shown, shown.Added) : "—", Ui.BrAcc, true),
+                        V.Cell(shown.Waste.HasValue && shown.Waste.Value != 0 ? DailyReport.Num(shown, shown.Waste) : "—", Ui.BrWarn, true),
+                        V.Cell(DailyReport.Num(shown, shown.Opening), null, true),
+                        V.Cell(gap.HasValue && gap.Value != 0 ? DailyReport.Num(shown, gap) : "—",
+                               gap.HasValue && gap.Value < 0 ? Ui.BrBad : gap.HasValue && gap.Value > 0 ? Ui.BrAcc : Ui.BrMute, true));
                 }
                 stack.Children.Add(grid);
                 if (!string.IsNullOrEmpty(day.Notes)) stack.Children.Add(Ui.T(day.Notes, 12, Ui.BrMute));
+                var reportActions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+                reportActions.Children.Add(Icons.With("pdf", "تقرير اليوم PDF", false, (a, b) => PrintDaily(day, true), true));
+                reportActions.Children.Add(Icons.With("print", "طباعة التقرير", false, (a, b) => PrintDaily(day, false), true));
+                stack.Children.Add(reportActions);
             }
             var card = Ui.Card(stack);
             card.Margin = new Thickness(0, 12, 0, 0);
             return card;
+        }
+
+        /// <summary>
+        /// The daily report, as a PDF in Downloads or straight to the printer. It is the phone's day
+        /// printed the way the app says things, so the sheet and the screen cannot disagree about what
+        /// a shortage is: المبيع is negative for a shortage, red, and there is no زيادة column.
+        /// </summary>
+        private void PrintDaily(ReceivedDay day, bool toFile)
+        {
+            try
+            {
+                var pages = Printing.DailyReportPages(AppState.State, day, _store);
+                if (toFile)
+                {
+                    var path = Printing.SavePdf(pages, "تقرير الجرد اليومي - " + day.Date);
+                    AppState.Flash = "اتحفظ PDF في " + path;
+                }
+                else if (Printing.PrintPages(_win, pages, "تقرير جرد " + day.Date))
+                {
+                    AppState.Flash = "اتبعت للطابعة";
+                }
+            }
+            catch (Exception ex)
+            {
+                AppState.Flash = "مش عارف أطلع التقرير: " + ex.Message;
+            }
+            _win.Refresh();
         }
 
         private void SaveCount()
